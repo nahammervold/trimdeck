@@ -66,6 +66,34 @@ title = "8. Merge PR"
 command = "Use ship-pr to merge this PR."
 
 [[workflows]]
+name = "Agent-Kit: New Project"
+default_mode = "paste"
+
+[[workflows.steps]]
+title = "1. Scaffold project"
+command = "Use scaffold-project to bootstrap "
+
+[[workflows.steps]]
+title = "2. Plan initial MVP"
+command = "Use plan-feature to plan the initial MVP."
+
+[[workflows.steps]]
+title = "3. Implement (TDD)"
+command = "Implement the approved plan using tdd-implement."
+
+[[workflows.steps]]
+title = "4. Agent code review"
+command = "Run pr-review on this branch."
+
+[[workflows.steps]]
+title = "5. Address review issues"
+command = "Use address-review to fix the review findings."
+
+[[workflows.steps]]
+title = "6. Create Draft PR"
+command = "Use create-pr to open a draft PR."
+
+[[workflows]]
 name = "PR Ship Checklist"
 default_mode = "paste"
 
@@ -298,12 +326,16 @@ mod tests {
     #[test]
     fn parses_starter_workflows_toml() {
         let templates = parse_workflows_toml(STARTER_WORKFLOWS_TOML).expect("valid starter toml");
-        assert!(templates.len() >= 3);
+        assert_eq!(templates.len(), 4);
         assert_eq!(templates[0].name, "Agent-Kit: Plan -> Ship");
         assert_eq!(templates[0].default_mode, StepExecutionMode::Paste);
         assert_eq!(templates[0].steps.len(), 8);
-        assert_eq!(templates[1].name, "PR Ship Checklist");
-        assert_eq!(templates[1].steps[0].mode, Some(StepExecutionMode::Run));
+        assert_eq!(templates[1].name, "Agent-Kit: New Project");
+        assert_eq!(templates[1].default_mode, StepExecutionMode::Paste);
+        assert_eq!(templates[1].steps.len(), 6);
+        assert_eq!(templates[2].name, "PR Ship Checklist");
+        assert_eq!(templates[2].steps[0].mode, Some(StepExecutionMode::Run));
+        assert_eq!(templates[3].name, "Quick Debug");
     }
 
     #[test]
