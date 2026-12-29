@@ -14,10 +14,10 @@ Trimdeck enforces one simple layout rule: **workspaces in the sidebar, tabs acro
 - **Session & Coding-Agent Persistence**: Automatically saves workspaces, tabs, custom titles, and working directories to `session.json` (atomically written) and restores them on relaunch. If a tab is running an interactive coding agent (`agy`, `claude`, `codex`, or `gemini`), Trimdeck detects it and automatically resumes the session on reload.
 - **Agent & Terminal Notifications**: Streams raw PTY output through an OSC/BEL scanner (`OSC 7` CWD, `OSC 9` / `99` / `777` notifications, and `BEL`) to surface unread badges on inactive workspaces and tabs, with one-shortcut jump (`⌘⇧U`) to the latest alert and rate-limited native OS desktop notifications when unfocused.
 - **Live Git Context Badges**: Polls Git branch and dirty state (`main*`, detached `@hash`) in the background (with `--no-optional-locks`) and displays it in both the workspace sidebar and bottom status bar.
-- **Zsh Shell Integration**: Includes `Scripts/shell-integration.zsh` for instant `OSC 7` working-directory updates and automatic `OSC 9` completion alerts for long-running commands.
+- **Zsh Shell Integration**: Includes `scripts/shell-integration.zsh` for instant `OSC 7` working-directory updates and automatic `OSC 9` completion alerts for long-running commands.
 - **Per-Tab Workflow & Checklist Drawer (`⌘⇧L`)**: Collapsible right-hand rail per tab with checkable & runnable steps, Paste Only vs. Run Immediately modes (per-step or workflow default), `⌘⇧R` run-next-step, tab progress pills, inline step creation, and editable TOML configs (`workflows.toml` global + `.trimdeck/workflows.toml` per-repo overrides that auto-reload on save).
 - **Command Palette & Preferences (`⌘P` / `⌘,`)**: Fuzzy switcher for workspaces, tabs, workflow templates, and actions; live-updating `preferences.json` UI for color themes (`Obsidian`, `Nord`, `Tokyo Night`, `Catppuccin`, `Daylight`), font family/size, default shell override, `⌥+Click` shell cursor repositioning (matching macOS Terminal.app), `⌘+Click` URL opening, and busy-tab close confirmation.
-- **Native macOS `.app` Bundling**: Includes a helper script (`Scripts/bundle-macos.sh`) to generate `AppIcon.icns` from `assets/AppIcon.png` and package a standalone `Trimdeck.app` with native menus, Dock icon, and `⌘` shortcuts.
+- **Native macOS `.app` Bundling**: Includes a helper script (`scripts/bundle-macos.sh`) to generate `AppIcon.icns` from `assets/AppIcon.png` and package a standalone `Trimdeck.app` with native menus, Dock icon, and `⌘` shortcuts.
 
 ---
 
@@ -60,7 +60,15 @@ Trimdeck enforces one simple layout rule: **workspaces in the sidebar, tabs acro
 
 - **Rust** (Edition 2024 / `cargo`)
 - **macOS**: Xcode Command Line Tools (GPUI uses Metal with runtime shaders enabled)
-- **Linux (Fedora)**: Wayland/X11, `libxkbcommon`, `fontconfig`, `freetype`, `vulkan-loader`, `dbus`, and `openssl` dev headers (auto-installed by `./Scripts/install-linux.sh`)
+- **Linux (Fedora)**: Wayland/X11, `libxkbcommon`, `fontconfig`, `freetype`, `vulkan-loader`, `dbus`, and `openssl` dev headers (auto-installed by `./scripts/install-linux.sh`)
+
+### Setup
+
+Check prerequisites and fetch locked Cargo dependencies (safe to re-run):
+
+```bash
+./scripts/setup.sh
+```
 
 ### Run in Development
 
@@ -74,20 +82,20 @@ Bundling as `Trimdeck.app` enables native macOS activation, Dock icon, menu bar 
 
 ```bash
 # Debug bundle (fast iteration)
-./Scripts/bundle-macos.sh
+./scripts/bundle-macos.sh
 open Trimdeck.app
 
 # Release bundle (optimized)
-./Scripts/bundle-macos.sh release
+./scripts/bundle-macos.sh release
 open Trimdeck.app
 ```
 
 ### Build & Install on Fedora / Linux
 
-`Scripts/install-linux.sh` is idempotent: it installs missing Fedora `dnf` build dependencies, compiles Trimdeck in release mode, and installs the binary + `.desktop` launcher into `~/.local`:
+`scripts/install-linux.sh` is idempotent: it installs missing Fedora `dnf` build dependencies, compiles Trimdeck in release mode, and installs the binary + `.desktop` launcher into `~/.local`:
 
 ```bash
-./Scripts/install-linux.sh
+./scripts/install-linux.sh
 trimdeck
 ```
 
@@ -95,18 +103,18 @@ On Linux, shortcuts use `Ctrl+Shift+*` (e.g. `Ctrl+Shift+T` new tab, `Ctrl+Shift
 
 ### Optional: Zsh Shell Integration
 
-Source `Scripts/shell-integration.zsh` in your `~/.zshrc` for instant `OSC 7` CWD tracking and automatic `OSC 9` completion alerts for long-running commands (only activates inside interactive Trimdeck terminals):
+Source `scripts/shell-integration.zsh` in your `~/.zshrc` for instant `OSC 7` CWD tracking and automatic `OSC 9` completion alerts for long-running commands (only activates inside interactive Trimdeck terminals):
 
 ```zsh
 # Optional: customize threshold in seconds (default: 15, set 0 to disable)
 export TRIMDECK_NOTIFY_THRESHOLD=15
-source /path/to/trimdeck/Scripts/shell-integration.zsh
+source /path/to/trimdeck/scripts/shell-integration.zsh
 ```
 
-### Run Tests
+### Run Tests & Checks
 
 ```bash
-cargo test
+./scripts/test.sh
 ```
 
 ---
@@ -154,12 +162,15 @@ Working directories are tracked via `OSC 7` escape sequences with an OS-level fa
 trimdeck/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml             # GitHub Actions CI (macOS build, test, bundle, fmt/clippy)
+│       └── ci.yml             # GitHub Actions CI (macOS & Fedora checks, tests, builds)
 ├── Cargo.toml
 ├── assets/
 │   └── AppIcon.png            # Source app icon (converted to .icns during bundling)
-├── Scripts/
+├── scripts/
+│   ├── setup.sh               # Idempotent tool/dependency check and locked cargo fetch
+│   ├── test.sh                # Shell syntax, fmt check, clippy, and unit tests (mirrors CI)
 │   ├── bundle-macos.sh        # Builds binary, generates AppIcon.icns, creates Trimdeck.app
+│   ├── install-linux.sh       # Fedora/Linux dependency install, release build, desktop entry
 │   └── shell-integration.zsh  # Zsh hooks for OSC 7 CWD & OSC 9 long-command notifications
 └── src/
     ├── main.rs                # GPUI app bootstrap, native menus, window creation

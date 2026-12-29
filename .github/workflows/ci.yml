@@ -34,18 +34,11 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Check formatting (non-blocking)
-        continue-on-error: true
-        run: cargo fmt --all -- --check
-
-      - name: Run Clippy (warnings non-blocking)
-        run: cargo clippy --all-targets --locked
-
-      - name: Run tests
-        run: cargo test --locked
+      - name: Run checks and tests
+        run: ./scripts/test.sh
 
       - name: Build macOS app bundle
-        run: ./Scripts/bundle-macos.sh
+        run: ./scripts/bundle-macos.sh
 
   build-and-test-fedora:
     name: Build & Test (Fedora Linux)
@@ -80,16 +73,13 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: rustfmt, clippy
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Run Clippy (warnings non-blocking)
-        run: cargo clippy --all-targets --locked
-
-      - name: Run tests
-        run: cargo test --locked
+      - name: Run checks and tests
+        run: ./scripts/test.sh
 
       - name: Build release binary
         run: cargo build --release --locked

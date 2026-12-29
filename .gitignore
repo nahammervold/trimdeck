@@ -2,3 +2,6 @@
 /Trimdeck.app
 /assets/AppIcon.icns
 .DS_Store
+.env
+.env.*
+!.env.example

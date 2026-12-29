@@ -4,8 +4,8 @@ set -euo pipefail
 # Idempotent setup, build, and desktop installer for Trimdeck on Linux (Fedora first-class).
 #
 # Usage:
-#   ./Scripts/install-linux.sh          # Check deps, build release, install to ~/.local
-#   ./Scripts/install-linux.sh debug    # Build debug profile instead of release
+#   ./scripts/install-linux.sh          # Check deps, build release, install to ~/.local
+#   ./scripts/install-linux.sh debug    # Build debug profile instead of release
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"

@@ -13,10 +13,10 @@ BUILD_PROFILE="${1:-debug}"
 cd "$PROJECT_DIR"
 
 if [[ "$BUILD_PROFILE" == "release" ]]; then
-    cargo build --release
+    cargo build --release --locked
     BIN_PATH="$PROJECT_DIR/target/release/trimdeck"
 else
-    cargo build
+    cargo build --locked
     BIN_PATH="$PROJECT_DIR/target/debug/trimdeck"
 fi
 

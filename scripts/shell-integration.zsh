@@ -6,7 +6,7 @@
 #      (configurable via TRIMDECK_NOTIFY_THRESHOLD, default: 15 seconds).
 #
 # Usage in ~/.zshrc:
-#   source /path/to/trimdeck/Scripts/shell-integration.zsh
+#   source /path/to/trimdeck/scripts/shell-integration.zsh
 
 # Only activate in interactive shells running inside Trimdeck.
 [[ -o interactive ]] || return
