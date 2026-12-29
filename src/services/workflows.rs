@@ -83,15 +83,30 @@ command = "Implement the approved plan using tdd-implement."
 
 [[workflows.steps]]
 title = "4. Agent code review"
-command = "Run pr-review on this branch."
+command = "Run pr-review on this diff."
 
 [[workflows.steps]]
 title = "5. Address review issues"
 command = "Use address-review to fix the review findings."
 
 [[workflows.steps]]
-title = "6. Create Draft PR"
-command = "Use create-pr to open a draft PR."
+title = "6. Commit & push initial MVP"
+
+[[workflows]]
+name = "Agent-Kit: Debug Issue"
+default_mode = "paste"
+
+[[workflows.steps]]
+title = "1. Investigate root cause"
+command = "Use debug-issue to investigate "
+
+[[workflows.steps]]
+title = "2. Agent code review"
+command = "Run pr-review on this diff."
+
+[[workflows.steps]]
+title = "3. Address review issues"
+command = "Use address-review to fix the review findings."
 
 [[workflows]]
 name = "PR Ship Checklist"
@@ -326,16 +341,20 @@ mod tests {
     #[test]
     fn parses_starter_workflows_toml() {
         let templates = parse_workflows_toml(STARTER_WORKFLOWS_TOML).expect("valid starter toml");
-        assert_eq!(templates.len(), 4);
+        assert_eq!(templates.len(), 5);
         assert_eq!(templates[0].name, "Agent-Kit: Plan -> Ship");
         assert_eq!(templates[0].default_mode, StepExecutionMode::Paste);
         assert_eq!(templates[0].steps.len(), 8);
         assert_eq!(templates[1].name, "Agent-Kit: New Project");
         assert_eq!(templates[1].default_mode, StepExecutionMode::Paste);
         assert_eq!(templates[1].steps.len(), 6);
-        assert_eq!(templates[2].name, "PR Ship Checklist");
-        assert_eq!(templates[2].steps[0].mode, Some(StepExecutionMode::Run));
-        assert_eq!(templates[3].name, "Quick Debug");
+        assert_eq!(templates[1].steps[5].command, None);
+        assert_eq!(templates[2].name, "Agent-Kit: Debug Issue");
+        assert_eq!(templates[2].default_mode, StepExecutionMode::Paste);
+        assert_eq!(templates[2].steps.len(), 3);
+        assert_eq!(templates[3].name, "PR Ship Checklist");
+        assert_eq!(templates[3].steps[0].mode, Some(StepExecutionMode::Run));
+        assert_eq!(templates[4].name, "Quick Debug");
     }
 
     #[test]
