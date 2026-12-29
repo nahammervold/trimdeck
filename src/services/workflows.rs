@@ -66,6 +66,41 @@ title = "8. Merge PR"
 command = "Use ship-pr to merge this PR."
 
 [[workflows]]
+name = "Agent-Kit: Refactor"
+default_mode = "paste"
+
+[[workflows.steps]]
+title = "1. Plan refactor"
+command = "Use plan-feature to plan a refactor of "
+
+[[workflows.steps]]
+title = "2. Refactor code"
+command = "Refactor according to the approved plan using refactor-code."
+
+[[workflows.steps]]
+title = "3. Agent code review"
+command = "Run pr-review on this branch."
+
+[[workflows.steps]]
+title = "4. Address review issues"
+command = "Use address-review to fix the review findings."
+
+[[workflows.steps]]
+title = "5. Create Draft PR"
+command = "Use create-pr to open a draft PR."
+
+[[workflows.steps]]
+title = "6. Manual review on GitHub"
+
+[[workflows.steps]]
+title = "7. Mark ready & assign"
+command = "Use ship-pr to mark ready and assign @"
+
+[[workflows.steps]]
+title = "8. Merge PR"
+command = "Use ship-pr to merge this PR."
+
+[[workflows]]
 name = "Agent-Kit: New Project"
 default_mode = "paste"
 
@@ -107,46 +142,6 @@ command = "Run pr-review on this diff."
 [[workflows.steps]]
 title = "3. Address review issues"
 command = "Use address-review to fix the review findings."
-
-[[workflows]]
-name = "PR Ship Checklist"
-default_mode = "paste"
-
-[[workflows.steps]]
-title = "Check git status"
-command = "git status -s"
-mode = "run"
-
-[[workflows.steps]]
-title = "Run test suite"
-command = "cargo test"
-mode = "paste"
-
-[[workflows.steps]]
-title = "Review diff"
-command = "git diff --stat"
-mode = "run"
-
-[[workflows.steps]]
-title = "Push & open PR"
-command = "gh pr create --fill"
-
-[[workflows]]
-name = "Quick Debug"
-default_mode = "paste"
-
-[[workflows.steps]]
-title = "Check recent commits"
-command = "git log -n 5 --oneline"
-mode = "run"
-
-[[workflows.steps]]
-title = "Reproduce issue"
-command = ""
-
-[[workflows.steps]]
-title = "Run focused test"
-command = "cargo test"
 "#;
 
 /// Top-level schema of a `workflows.toml` configuration file.
@@ -341,20 +336,21 @@ mod tests {
     #[test]
     fn parses_starter_workflows_toml() {
         let templates = parse_workflows_toml(STARTER_WORKFLOWS_TOML).expect("valid starter toml");
-        assert_eq!(templates.len(), 5);
+        assert_eq!(templates.len(), 4);
         assert_eq!(templates[0].name, "Agent-Kit: Plan -> Ship");
         assert_eq!(templates[0].default_mode, StepExecutionMode::Paste);
         assert_eq!(templates[0].steps.len(), 8);
-        assert_eq!(templates[1].name, "Agent-Kit: New Project");
+        assert_eq!(templates[1].name, "Agent-Kit: Refactor");
         assert_eq!(templates[1].default_mode, StepExecutionMode::Paste);
-        assert_eq!(templates[1].steps.len(), 6);
+        assert_eq!(templates[1].steps.len(), 8);
         assert_eq!(templates[1].steps[5].command, None);
-        assert_eq!(templates[2].name, "Agent-Kit: Debug Issue");
+        assert_eq!(templates[2].name, "Agent-Kit: New Project");
         assert_eq!(templates[2].default_mode, StepExecutionMode::Paste);
-        assert_eq!(templates[2].steps.len(), 3);
-        assert_eq!(templates[3].name, "PR Ship Checklist");
-        assert_eq!(templates[3].steps[0].mode, Some(StepExecutionMode::Run));
-        assert_eq!(templates[4].name, "Quick Debug");
+        assert_eq!(templates[2].steps.len(), 6);
+        assert_eq!(templates[2].steps[5].command, None);
+        assert_eq!(templates[3].name, "Agent-Kit: Debug Issue");
+        assert_eq!(templates[3].default_mode, StepExecutionMode::Paste);
+        assert_eq!(templates[3].steps.len(), 3);
     }
 
     #[test]
