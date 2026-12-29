@@ -1,4 +1,4 @@
-//! Visual design tokens and selectable color themes for Switchboard.
+//! Visual design tokens and selectable color themes for Trimdeck.
 //!
 //! Colors are expressed in GPUI's `Hsla` color space via `rgb(0xRRGGBB).into()`
 //! so every surface, border, and ANSI cell uses one cohesive palette.
@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use gpui::{Hsla, rgb, rgba};
 use serde::{Deserialize, Serialize};
 
-/// Curated UI and terminal color themes available in Switchboard Preferences.
+/// Curated UI and terminal color themes available in Trimdeck Preferences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThemePreset {

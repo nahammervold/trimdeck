@@ -72,9 +72,9 @@ pub fn send_desktop_notification(title: &str, body: &str) {
     notif
         .summary(&clean_title)
         .body(&clean_body)
-        .appname("Switchboard");
+        .appname("Trimdeck");
     if let Err(err) = notif.show() {
-        eprintln!("switchboard: desktop notification failed: {err}");
+        eprintln!("trimdeck: desktop notification failed: {err}");
     }
 }
 

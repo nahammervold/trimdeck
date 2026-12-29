@@ -1,5 +1,5 @@
 //! Fuzzy Command Palette modal (`⌘P`) for switching workspaces, tabs, workflow templates,
-//! and common Switchboard actions without touching the mouse.
+//! and common Trimdeck actions without touching the mouse.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::models::{TabId, WorkflowSource, WorkspaceId};
 use crate::theme::Theme;
-use crate::ui::main_window::SwitchboardWindow;
+use crate::ui::main_window::TrimdeckWindow;
 
 /// Action executed when a Command Palette row is confirmed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +85,7 @@ pub fn fuzzy_score(query: &str, candidate: &str) -> Option<i32> {
 }
 
 /// Builds and ranks all Command Palette entries matching `query`.
-pub fn build_palette_items(app: &SwitchboardWindow, query: &str) -> Vec<PaletteItem> {
+pub fn build_palette_items(app: &TrimdeckWindow, query: &str) -> Vec<PaletteItem> {
     let mut candidates: Vec<(i32, usize, PaletteItem)> = Vec::new();
     let mut order = 0usize;
 
@@ -243,8 +243,8 @@ pub fn build_palette_items(app: &SwitchboardWindow, query: &str) -> Vec<PaletteI
 
 /// Renders the centered Command Palette overlay when open.
 pub fn render_command_palette(
-    app: &SwitchboardWindow,
-    cx: &mut Context<SwitchboardWindow>,
+    app: &TrimdeckWindow,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> impl IntoElement {
     let items = build_palette_items(app, &app.palette_query);
     let selected_idx = if items.is_empty() {
@@ -285,7 +285,7 @@ pub fn render_command_palette(
                 .on_mouse_down(MouseButton::Left, |_, _, cx| {
                     cx.stop_propagation();
                 })
-                .on_key_down(cx.listener(SwitchboardWindow::handle_palette_key_down))
+                .on_key_down(cx.listener(TrimdeckWindow::handle_palette_key_down))
                 .child(
                     // Search input row.
                     div()

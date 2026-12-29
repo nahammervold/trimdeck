@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Packages Switchboard as a native macOS .app bundle so Cmd shortcuts,
+# Packages Trimdeck as a native macOS .app bundle so Cmd shortcuts,
 # Dock icon, menus, and activation work cleanly.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-APP_NAME="Switchboard"
+APP_NAME="Trimdeck"
 APP_BUNDLE="$PROJECT_DIR/$APP_NAME.app"
 BUILD_PROFILE="${1:-debug}"
 
@@ -14,17 +14,17 @@ cd "$PROJECT_DIR"
 
 if [[ "$BUILD_PROFILE" == "release" ]]; then
     cargo build --release
-    BIN_PATH="$PROJECT_DIR/target/release/switchboard"
+    BIN_PATH="$PROJECT_DIR/target/release/trimdeck"
 else
     cargo build
-    BIN_PATH="$PROJECT_DIR/target/debug/switchboard"
+    BIN_PATH="$PROJECT_DIR/target/debug/trimdeck"
 fi
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 
-cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/switchboard"
+cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/trimdeck"
 
 ICON_PNG="$PROJECT_DIR/assets/AppIcon.png"
 ICON_ICNS="$PROJECT_DIR/assets/AppIcon.icns"
@@ -52,17 +52,17 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Switchboard</string>
+    <string>Trimdeck</string>
     <key>CFBundleDisplayName</key>
-    <string>Switchboard</string>
+    <string>Trimdeck</string>
     <key>CFBundleIdentifier</key>
-    <string>dev.switchboard.app</string>
+    <string>dev.trimdeck.app</string>
     <key>CFBundleVersion</key>
     <string>0.1.0</string>
     <key>CFBundleShortVersionString</key>
     <string>0.1.0</string>
     <key>CFBundleExecutable</key>
-    <string>switchboard</string>
+    <string>trimdeck</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>

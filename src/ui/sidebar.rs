@@ -11,7 +11,7 @@ use gpui::{
 use crate::models::{Workspace, WorkspaceColor, WorkspaceGroup, WorkspaceIcon, WorkspaceId};
 use crate::theme::Theme;
 use crate::ui::main_window::{
-    DragGhost, DraggedTab, DraggedWorkspace, RenamingTarget, SwitchboardWindow,
+    DragGhost, DraggedTab, DraggedWorkspace, RenamingTarget, TrimdeckWindow,
 };
 use crate::ui::tooltip::Tooltip;
 
@@ -41,8 +41,8 @@ pub fn render_workspace_badge(icon: WorkspaceIcon, color: Hsla) -> AnyElement {
     }
 }
 
-/// Renders Switchboard's left workspace sidebar.
-pub fn render_sidebar(app: &SwitchboardWindow, cx: &mut Context<SwitchboardWindow>) -> impl IntoElement {
+/// Renders Trimdeck's left workspace sidebar.
+pub fn render_sidebar(app: &TrimdeckWindow, cx: &mut Context<TrimdeckWindow>) -> impl IntoElement {
     let can_close_workspace = app.workspaces.len() > 1;
     let has_groups = !app.groups.is_empty();
 
@@ -281,11 +281,11 @@ pub fn render_sidebar(app: &SwitchboardWindow, cx: &mut Context<SwitchboardWindo
 
 /// Renders a collapsible group section header in the sidebar.
 fn render_group_header(
-    app: &SwitchboardWindow,
+    app: &TrimdeckWindow,
     group: &WorkspaceGroup,
     member_count: usize,
     has_unread: bool,
-    cx: &mut Context<SwitchboardWindow>,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> AnyElement {
     let group_id = group.id;
     let is_renaming = app.renaming == Some(RenamingTarget::Group(group_id));
@@ -417,11 +417,11 @@ fn render_group_header(
 
 /// Renders a single workspace card in the sidebar, including its optional inline identity picker.
 fn render_workspace_row(
-    app: &SwitchboardWindow,
+    app: &TrimdeckWindow,
     ws: &Workspace,
     idx: usize,
     can_close_workspace: bool,
-    cx: &mut Context<SwitchboardWindow>,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> AnyElement {
     let ws_id = ws.id;
     let is_active = app.active_workspace == Some(ws_id);
@@ -677,7 +677,7 @@ fn render_identity_picker(
     ws_id: WorkspaceId,
     current_color: WorkspaceColor,
     current_icon: WorkspaceIcon,
-    cx: &mut Context<SwitchboardWindow>,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> AnyElement {
     let active_hsla = current_color.to_hsla();
 
@@ -781,9 +781,9 @@ fn render_identity_picker(
 
 /// Shared inline text input used when renaming a workspace or group header.
 fn render_inline_rename_input(
-    app: &SwitchboardWindow,
+    app: &TrimdeckWindow,
     id: &'static str,
-    cx: &mut Context<SwitchboardWindow>,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> AnyElement {
     div()
         .id(id)
@@ -798,7 +798,7 @@ fn render_inline_rename_input(
         .text_sm()
         .text_color(Theme::text_primary())
         .track_focus(&app.rename_focus)
-        .on_key_down(cx.listener(SwitchboardWindow::handle_rename_key_down))
+        .on_key_down(cx.listener(TrimdeckWindow::handle_rename_key_down))
         .child(
             div()
                 .flex()

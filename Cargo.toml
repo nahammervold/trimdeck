@@ -1,5 +1,5 @@
 [package]
-name = "switchboard"
+name = "trimdeck"
 version = "0.1.0"
 edition = "2024"
 description = "A calm, GPU-accelerated native terminal workspace app — workspaces in the sidebar, tabs across the top, zero split-pane clutter."

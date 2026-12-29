@@ -10,13 +10,13 @@ use crate::models::{
     LoadedWorkflowTemplate, StepExecutionMode, TabWorkflow, WorkflowSource, WorkflowStep,
 };
 use crate::theme::Theme;
-use crate::ui::main_window::{SwitchboardWindow, WorkflowDraftField};
+use crate::ui::main_window::{TrimdeckWindow, WorkflowDraftField};
 use crate::ui::tooltip::Tooltip;
 
-/// Renders Switchboard's collapsible right-hand workflow & checklist drawer for the active tab.
+/// Renders Trimdeck's collapsible right-hand workflow & checklist drawer for the active tab.
 pub fn render_workflow_drawer(
-    app: &SwitchboardWindow,
-    cx: &mut Context<SwitchboardWindow>,
+    app: &TrimdeckWindow,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> impl IntoElement {
     let active_workflow = app.active_workflow().cloned();
     let has_repo_config = app.workflow_repo_path.is_some();
@@ -208,9 +208,9 @@ pub fn render_workflow_drawer(
 
 /// Renders the active tab's workflow header, checklist steps, step composer, and action footer.
 fn render_active_workflow_section(
-    app: &SwitchboardWindow,
+    app: &TrimdeckWindow,
     wf: &TabWorkflow,
-    cx: &mut Context<SwitchboardWindow>,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> AnyElement {
     let (done, total) = wf.progress();
     let all_done = total > 0 && done == total;
@@ -457,7 +457,7 @@ fn render_step_card(
     idx: usize,
     total: usize,
     default_mode: StepExecutionMode,
-    cx: &mut Context<SwitchboardWindow>,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> AnyElement {
     let step_id = step.id;
     let effective_mode = step.effective_mode(default_mode);
@@ -695,8 +695,8 @@ fn render_step_card(
 
 /// Renders the inline "+ Add Step" composer with Title and optional Command inputs.
 fn render_step_composer(
-    app: &SwitchboardWindow,
-    cx: &mut Context<SwitchboardWindow>,
+    app: &TrimdeckWindow,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> AnyElement {
     let title_active = app.step_draft_field == WorkflowDraftField::Title;
     let cmd_active = app.step_draft_field == WorkflowDraftField::Command;
@@ -712,7 +712,7 @@ fn render_step_composer(
         .border_1()
         .border_color(Theme::accent())
         .track_focus(&app.step_draft_focus)
-        .on_key_down(cx.listener(SwitchboardWindow::handle_step_draft_key_down))
+        .on_key_down(cx.listener(TrimdeckWindow::handle_step_draft_key_down))
         .child(
             div()
                 .id("wf-draft-title")
@@ -818,12 +818,12 @@ fn render_step_composer(
         .into_any_element()
 }
 
-/// Renders the reusable TOML templates list (global + repo `.switchboard/workflows.toml`).
+/// Renders the reusable TOML templates list (global + repo `.trimdeck/workflows.toml`).
 fn render_templates_section(
     templates: &[LoadedWorkflowTemplate],
     has_active_workflow: bool,
     has_repo_config: bool,
-    cx: &mut Context<SwitchboardWindow>,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> AnyElement {
     div()
         .flex()

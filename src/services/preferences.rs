@@ -1,8 +1,8 @@
 //! User preferences persistence (`preferences.json`).
 //!
 //! Stored alongside `session.json` in the OS application data directory:
-//! - macOS: `~/Library/Application Support/dev.switchboard.Switchboard/preferences.json`
-//! - Linux: `~/.local/share/switchboard/preferences.json`
+//! - macOS: `~/Library/Application Support/dev.trimdeck.Trimdeck/preferences.json`
+//! - Linux: `~/.local/share/trimdeck/preferences.json`
 
 use std::fs;
 use std::path::PathBuf;
@@ -15,7 +15,7 @@ use crate::theme::ThemePreset;
 /// Default terminal font size in points.
 pub const DEFAULT_PREF_FONT_SIZE: f32 = 13.5;
 
-/// User-configurable Switchboard preferences persisted to `preferences.json`.
+/// User-configurable Trimdeck preferences persisted to `preferences.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppPreferences {
@@ -66,7 +66,7 @@ impl AppPreferences {
 
 /// Returns the path to `preferences.json` in the user's OS data directory.
 pub fn preferences_file_path() -> Option<PathBuf> {
-    let dirs = ProjectDirs::from("dev", "switchboard", "Switchboard")?;
+    let dirs = ProjectDirs::from("dev", "trimdeck", "Trimdeck")?;
     Some(dirs.data_dir().join("preferences.json"))
 }
 

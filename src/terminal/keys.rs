@@ -9,11 +9,11 @@ use gpui::KeyDownEvent;
 /// Encodes a GPUI keydown event into bytes to send to the shell PTY.
 ///
 /// Returns `None` for keys that should not emit bytes (for example, app-level
-/// `Cmd+...` shortcuts handled by Switchboard itself).
+/// `Cmd+...` shortcuts handled by Trimdeck itself).
 pub fn encode_key_event(event: &KeyDownEvent, mode: TermMode) -> Option<Vec<u8>> {
     let ks = &event.keystroke;
 
-    // Never forward macOS Command shortcuts to the PTY; Switchboard owns Cmd+*.
+    // Never forward macOS Command shortcuts to the PTY; Trimdeck owns Cmd+*.
     if ks.modifiers.platform {
         return None;
     }

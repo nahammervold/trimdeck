@@ -54,7 +54,7 @@ impl StepExecutionMode {
 pub enum WorkflowSource {
     /// Loaded from the user's global `workflows.toml`.
     Global,
-    /// Loaded from a repository-local `.switchboard/workflows.toml`.
+    /// Loaded from a repository-local `.trimdeck/workflows.toml`.
     Repo,
 }
 

@@ -1,11 +1,11 @@
 //! TOML workflow configuration loader, repo discovery, and template persistence.
 //!
 //! Global config path:
-//! - macOS: `~/Library/Application Support/dev.switchboard.Switchboard/workflows.toml`
-//! - Linux: `~/.local/share/switchboard/workflows.toml`
+//! - macOS: `~/Library/Application Support/dev.trimdeck.Trimdeck/workflows.toml`
+//! - Linux: `~/.local/share/trimdeck/workflows.toml`
 //!
 //! Per-repo overrides/extensions:
-//! - `.switchboard/workflows.toml` in the active tab's working directory or an ancestor
+//! - `.trimdeck/workflows.toml` in the active tab's working directory or an ancestor
 //!   up to the repository root (`.git`).
 
 use std::fs;
@@ -18,12 +18,12 @@ use serde::{Deserialize, Serialize};
 use crate::models::{LoadedWorkflowTemplate, WorkflowSource, WorkflowTemplate};
 
 /// Relative path checked inside repositories for project-specific workflows.
-pub const REPO_WORKFLOWS_REL_PATH: &str = ".switchboard/workflows.toml";
+pub const REPO_WORKFLOWS_REL_PATH: &str = ".trimdeck/workflows.toml";
 
-/// Starter `workflows.toml` written the first time Switchboard creates the global config.
-const STARTER_WORKFLOWS_TOML: &str = r#"# Switchboard Workflows
+/// Starter `workflows.toml` written the first time Trimdeck creates the global config.
+const STARTER_WORKFLOWS_TOML: &str = r#"# Trimdeck Workflows
 # Edit this file to customize your global workflow templates.
-# You can also add `.switchboard/workflows.toml` inside any Git repo for project-specific workflows.
+# You can also add `.trimdeck/workflows.toml` inside any Git repo for project-specific workflows.
 #
 # Execution modes:
 #   default_mode = "paste"  -> types command into terminal without pressing Enter (safe default)
@@ -167,7 +167,7 @@ pub struct WorkflowConfigSnapshot {
 
 /// Returns the user's global `workflows.toml` path in the OS app data directory.
 pub fn global_workflows_path() -> Option<PathBuf> {
-    let dirs = ProjectDirs::from("dev", "switchboard", "Switchboard")?;
+    let dirs = ProjectDirs::from("dev", "trimdeck", "Trimdeck")?;
     Some(dirs.data_dir().join("workflows.toml"))
 }
 
@@ -186,7 +186,7 @@ pub fn ensure_global_workflows_file() -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Walks upward from `cwd` looking for `.switchboard/workflows.toml`, stopping at the
+/// Walks upward from `cwd` looking for `.trimdeck/workflows.toml`, stopping at the
 /// repository root (directory containing `.git`) or filesystem root.
 pub fn find_repo_workflows_path(cwd: &Path) -> Option<PathBuf> {
     let mut current = if cwd.is_dir() {
@@ -248,7 +248,7 @@ pub fn merge_templates(
     merged
 }
 
-/// Loads and merges global `workflows.toml` and optional repo `.switchboard/workflows.toml`
+/// Loads and merges global `workflows.toml` and optional repo `.trimdeck/workflows.toml`
 /// for the given working directory.
 pub fn load_workflows_for_cwd(cwd: Option<&Path>) -> WorkflowConfigSnapshot {
     let mut errors = Vec::new();
@@ -277,7 +277,7 @@ pub fn load_workflows_for_cwd(cwd: Option<&Path>) -> WorkflowConfigSnapshot {
             Ok(text) => match parse_workflows_toml(&text) {
                 Ok(list) => list,
                 Err(err) => {
-                    errors.push(format!("Repo .switchboard/workflows.toml: {err}"));
+                    errors.push(format!("Repo .trimdeck/workflows.toml: {err}"));
                     Vec::new()
                 }
             },
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn finds_repo_workflows_in_ancestor_and_stops_at_git_root() {
         let base = std::env::temp_dir().join(format!(
-            "switchboard-wf-test-{}",
+            "trimdeck-wf-test-{}",
             uuid::Uuid::new_v4()
         ));
         let repo_root = base.join("repo");
@@ -411,12 +411,12 @@ mod tests {
         fs::create_dir_all(repo_root.join(".git")).unwrap();
 
         // Config above repo root should NOT be discovered across .git boundary.
-        fs::create_dir_all(base.join(".switchboard")).unwrap();
+        fs::create_dir_all(base.join(".trimdeck")).unwrap();
         fs::write(base.join(REPO_WORKFLOWS_REL_PATH), "workflows = []\n").unwrap();
         assert_eq!(find_repo_workflows_path(&nested), None);
 
         // Config inside repo root SHOULD be discovered from nested CWD.
-        fs::create_dir_all(repo_root.join(".switchboard")).unwrap();
+        fs::create_dir_all(repo_root.join(".trimdeck")).unwrap();
         let expected = repo_root.join(REPO_WORKFLOWS_REL_PATH);
         fs::write(&expected, "workflows = []\n").unwrap();
         assert_eq!(find_repo_workflows_path(&nested), Some(expected));

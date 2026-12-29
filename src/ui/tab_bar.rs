@@ -7,11 +7,11 @@ use gpui::{
 };
 
 use crate::theme::Theme;
-use crate::ui::main_window::{DragGhost, DraggedTab, RenamingTarget, SwitchboardWindow};
+use crate::ui::main_window::{DragGhost, DraggedTab, RenamingTarget, TrimdeckWindow};
 use crate::ui::tooltip::Tooltip;
 
 /// Renders the horizontal tab bar for the active workspace.
-pub fn render_tab_bar(app: &SwitchboardWindow, cx: &mut Context<SwitchboardWindow>) -> impl IntoElement {
+pub fn render_tab_bar(app: &TrimdeckWindow, cx: &mut Context<TrimdeckWindow>) -> impl IntoElement {
     let active_ws = app.current_workspace();
     let tabs: Vec<_> = active_ws
         .map(|ws| {
@@ -154,7 +154,7 @@ pub fn render_tab_bar(app: &SwitchboardWindow, cx: &mut Context<SwitchboardWindo
                                 .text_xs()
                                 .text_color(Theme::text_primary())
                                 .track_focus(&app.rename_focus)
-                                .on_key_down(cx.listener(SwitchboardWindow::handle_rename_key_down))
+                                .on_key_down(cx.listener(TrimdeckWindow::handle_rename_key_down))
                                 .child(
                                     div()
                                         .flex()

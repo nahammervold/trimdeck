@@ -1,4 +1,4 @@
-//! Switchboard — native GPU-accelerated workspace & tab terminal.
+//! Trimdeck — native GPU-accelerated workspace & tab terminal.
 
 mod actions;
 mod models;
@@ -16,7 +16,7 @@ use crate::actions::{
     CloseTab, JumpToUnread, NewTab, NewWorkspace, Quit, RunNextWorkflowStep, ToggleCommandPalette,
     TogglePreferences, ToggleSidebar, ToggleWorkflowDrawer,
 };
-use crate::ui::SwitchboardWindow;
+use crate::ui::TrimdeckWindow;
 
 fn main() {
     gpui_platform::application().run(|cx: &mut App| {
@@ -26,11 +26,11 @@ fn main() {
         #[cfg(target_os = "macos")]
         cx.set_menus(vec![
             Menu {
-                name: "Switchboard".into(),
+                name: "Trimdeck".into(),
                 items: vec![
                     MenuItem::action("Preferences…", TogglePreferences),
                     MenuItem::separator(),
-                    MenuItem::action("Quit Switchboard", Quit),
+                    MenuItem::action("Quit Trimdeck", Quit),
                 ],
                 disabled: false,
             },
@@ -58,7 +58,7 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
-                title: Some("Switchboard".into()),
+                title: Some("Trimdeck".into()),
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(12.0), px(12.0))),
             }),
@@ -74,7 +74,7 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
-                title: Some("Switchboard".into()),
+                title: Some("Trimdeck".into()),
                 appears_transparent: false,
                 traffic_light_position: None,
             }),
@@ -85,7 +85,7 @@ fn main() {
         };
 
         cx.open_window(options, |window, cx| {
-            cx.new(|cx| SwitchboardWindow::new(window, cx))
+            cx.new(|cx| TrimdeckWindow::new(window, cx))
         })
         .detach();
 

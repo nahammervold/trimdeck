@@ -1,4 +1,4 @@
-//! Keyboard actions for Switchboard.
+//! Keyboard actions for Trimdeck.
 //!
 //! GPUI decouples keyboard shortcuts ("cmd-t") from semantic actions (`NewTab`).
 //! Keybindings live in `register_keybindings()`, and any focused view can handle
@@ -7,7 +7,7 @@
 use gpui::{App, KeyBinding, actions};
 
 actions!(
-    switchboard,
+    trimdeck,
     [
         NewWorkspace,
         NewTab,
@@ -38,7 +38,7 @@ actions!(
     ]
 );
 
-/// OS-appropriate display labels for Switchboard keyboard shortcuts.
+/// OS-appropriate display labels for Trimdeck keyboard shortcuts.
 ///
 /// Keeps tooltips, Command Palette items, and status bar hints accurate on both
 /// macOS (`⌘…`) and Linux (`Ctrl+Shift+…` / `Alt+…`).
@@ -107,7 +107,7 @@ pub mod shortcuts {
     }
 }
 
-/// Registers Switchboard's global keyboard shortcuts.
+/// Registers Trimdeck's global keyboard shortcuts.
 ///
 /// Using `None` as the context makes workspace/tab navigation work even while
 /// the terminal has keyboard focus. On macOS this binds `Cmd+*`; on Linux/other

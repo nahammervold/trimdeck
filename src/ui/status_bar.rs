@@ -4,15 +4,15 @@ use gpui::prelude::FluentBuilder;
 use gpui::{IntoElement, ParentElement, Styled, div, px};
 
 use crate::theme::Theme;
-use crate::ui::main_window::SwitchboardWindow;
+use crate::ui::main_window::TrimdeckWindow;
 use crate::ui::sidebar::render_workspace_badge;
 
 /// Renders the slim bottom context strip.
-pub fn render_status_bar(app: &SwitchboardWindow) -> impl IntoElement {
+pub fn render_status_bar(app: &TrimdeckWindow) -> impl IntoElement {
     let active_ws = app.current_workspace();
     let ws_name = active_ws
         .map(|ws| ws.name.clone())
-        .unwrap_or_else(|| "Switchboard".to_string());
+        .unwrap_or_else(|| "Trimdeck".to_string());
     let ws_badge = active_ws.map(|ws| (ws.icon, ws.color.to_hsla()));
 
     let (cwd_text, dims_text) = match app.active_tab_id() {

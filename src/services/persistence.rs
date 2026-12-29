@@ -1,8 +1,8 @@
-//! JSON persistence for Switchboard workspaces, tabs, and working directories.
+//! JSON persistence for Trimdeck workspaces, tabs, and working directories.
 //!
 //! Saved under the OS standard application support directory:
-//! - macOS: `~/Library/Application Support/dev.switchboard.Switchboard/session.json`
-//! - Linux: `~/.local/share/switchboard/session.json`
+//! - macOS: `~/Library/Application Support/dev.trimdeck.Trimdeck/session.json`
+//! - Linux: `~/.local/share/trimdeck/session.json`
 
 use std::fs;
 use std::path::PathBuf;
@@ -14,7 +14,7 @@ use crate::models::{
     TabId, TabWorkflow, WorkspaceColor, WorkspaceGroupId, WorkspaceIcon, WorkspaceId,
 };
 
-/// Complete serializable snapshot of Switchboard's workspace & tab layout.
+/// Complete serializable snapshot of Trimdeck's workspace & tab layout.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedSession {
     #[serde(default)]
@@ -64,7 +64,7 @@ pub struct SavedTab {
 
 /// Returns the path to `session.json` in the user's OS data directory.
 pub fn session_file_path() -> Option<PathBuf> {
-    let dirs = ProjectDirs::from("dev", "switchboard", "Switchboard")?;
+    let dirs = ProjectDirs::from("dev", "trimdeck", "Trimdeck")?;
     Some(dirs.data_dir().join("session.json"))
 }
 
@@ -118,7 +118,7 @@ mod tests {
                     id: tab_id,
                     title: "api-server".to_string(),
                     custom_title: true,
-                    cwd: Some(PathBuf::from("/Users/nick/git/switchboard")),
+                    cwd: Some(PathBuf::from("/Users/nick/git/trimdeck")),
                     resume_command: Some("agy --continue".to_string()),
                     workflow: None,
                 }],
@@ -140,7 +140,7 @@ mod tests {
         assert_eq!(decoded.workspaces[0].group_id, Some(group_id));
         assert_eq!(
             decoded.workspaces[0].tabs[0].cwd,
-            Some(PathBuf::from("/Users/nick/git/switchboard"))
+            Some(PathBuf::from("/Users/nick/git/trimdeck"))
         );
         assert!(decoded.workspaces[0].tabs[0].custom_title);
         assert_eq!(

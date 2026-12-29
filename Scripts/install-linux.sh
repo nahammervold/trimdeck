@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Idempotent setup, build, and desktop installer for Switchboard on Linux (Fedora first-class).
+# Idempotent setup, build, and desktop installer for Trimdeck on Linux (Fedora first-class).
 #
 # Usage:
 #   ./Scripts/install-linux.sh          # Check deps, build release, install to ~/.local
@@ -72,13 +72,13 @@ fi
 
 cd "$PROJECT_DIR"
 
-echo "==> Building Switchboard ($BUILD_PROFILE)..."
+echo "==> Building Trimdeck ($BUILD_PROFILE)..."
 if [[ "$BUILD_PROFILE" == "release" ]]; then
     cargo build --release --locked
-    BIN_PATH="$PROJECT_DIR/target/release/switchboard"
+    BIN_PATH="$PROJECT_DIR/target/release/trimdeck"
 else
     cargo build --locked
-    BIN_PATH="$PROJECT_DIR/target/debug/switchboard"
+    BIN_PATH="$PROJECT_DIR/target/debug/trimdeck"
 fi
 
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
@@ -88,21 +88,21 @@ APP_DIR="$DATA_DIR/applications"
 
 mkdir -p "$BIN_DIR" "$ICON_DIR" "$APP_DIR"
 
-install -m 0755 "$BIN_PATH" "$BIN_DIR/switchboard"
+install -m 0755 "$BIN_PATH" "$BIN_DIR/trimdeck"
 if [[ -f "$PROJECT_DIR/assets/AppIcon.png" ]]; then
-    install -m 0644 "$PROJECT_DIR/assets/AppIcon.png" "$ICON_DIR/switchboard.png"
+    install -m 0644 "$PROJECT_DIR/assets/AppIcon.png" "$ICON_DIR/trimdeck.png"
 fi
 
-cat > "$APP_DIR/switchboard.desktop" << EOF
+cat > "$APP_DIR/trimdeck.desktop" << EOF
 [Desktop Entry]
 Type=Application
-Name=Switchboard
+Name=Trimdeck
 Comment=Calm, GPU-accelerated native terminal workspace app
-Exec=$BIN_DIR/switchboard
-Icon=switchboard
+Exec=$BIN_DIR/trimdeck
+Icon=trimdeck
 Terminal=false
 Categories=System;TerminalEmulator;Development;
-StartupWMClass=Switchboard
+StartupWMClass=Trimdeck
 EOF
 
 if command -v update-desktop-database >/dev/null 2>&1; then
@@ -110,8 +110,8 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 
 echo "==> Installed:"
-echo "  Binary:  $BIN_DIR/switchboard"
-echo "  Desktop: $APP_DIR/switchboard.desktop"
+echo "  Binary:  $BIN_DIR/trimdeck"
+echo "  Desktop: $APP_DIR/trimdeck.desktop"
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
     echo ""
     echo "Note: $BIN_DIR is not in your PATH. Add this to your shell rc file:"

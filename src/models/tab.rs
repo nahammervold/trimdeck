@@ -25,7 +25,7 @@ impl Default for TabId {
 
 /// Lightweight, serializable metadata for a terminal tab.
 ///
-/// The live PTY and GPU view live separately in `SwitchboardWindow` so metadata
+/// The live PTY and GPU view live separately in `TrimdeckWindow` so metadata
 /// stays easy to clone, inspect, and persist to JSON.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TabMetadata {
@@ -59,7 +59,7 @@ impl TabMetadata {
         }
     }
 
-    /// Returns a compact path for display in the sidebar/status bar (e.g. `~/git/switchboard`).
+    /// Returns a compact path for display in the sidebar/status bar (e.g. `~/git/trimdeck`).
     pub fn display_cwd(&self) -> String {
         let Some(path) = &self.cwd else {
             return String::from("~");

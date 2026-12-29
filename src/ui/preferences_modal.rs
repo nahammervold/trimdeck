@@ -9,7 +9,7 @@ use gpui::{
 use crate::models::TabId;
 use crate::services::preferences::preferences_file_path;
 use crate::theme::{Theme, ThemePreset};
-use crate::ui::main_window::SwitchboardWindow;
+use crate::ui::main_window::TrimdeckWindow;
 
 /// Identifies which text input field is currently focused in the Preferences modal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,8 +28,8 @@ pub struct PendingCloseTab {
 
 /// Renders the centered Preferences modal overlay (`⌘,`).
 pub fn render_preferences_modal(
-    app: &SwitchboardWindow,
-    cx: &mut Context<SwitchboardWindow>,
+    app: &TrimdeckWindow,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> impl IntoElement {
     let prefs = &app.preferences;
     #[cfg(target_os = "macos")]
@@ -82,7 +82,7 @@ pub fn render_preferences_modal(
                 .on_mouse_down(MouseButton::Left, |_, _, cx| {
                     cx.stop_propagation();
                 })
-                .on_key_down(cx.listener(SwitchboardWindow::handle_preferences_key_down))
+                .on_key_down(cx.listener(TrimdeckWindow::handle_preferences_key_down))
                 .child(
                     // Modal header.
                     div()
@@ -463,8 +463,8 @@ pub fn render_preferences_modal(
 /// Renders the confirmation dialog when closing a tab with a running child process.
 pub fn render_close_confirm_modal(
     pending: &PendingCloseTab,
-    app: &SwitchboardWindow,
-    cx: &mut Context<SwitchboardWindow>,
+    app: &TrimdeckWindow,
+    cx: &mut Context<TrimdeckWindow>,
 ) -> impl IntoElement {
     div()
         .id("close-confirm-backdrop")
@@ -497,7 +497,7 @@ pub fn render_close_confirm_modal(
                 .on_mouse_down(MouseButton::Left, |_, _, cx| {
                     cx.stop_propagation();
                 })
-                .on_key_down(cx.listener(SwitchboardWindow::handle_close_confirm_key_down))
+                .on_key_down(cx.listener(TrimdeckWindow::handle_close_confirm_key_down))
                 .child(
                     div()
                         .text_sm()

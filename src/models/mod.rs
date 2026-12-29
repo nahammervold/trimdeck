@@ -1,4 +1,4 @@
-//! Pure domain data models for Switchboard.
+//! Pure domain data models for Trimdeck.
 //!
 //! Keeping data structures independent from GPUI views makes them easy to read,
 //! serialize with `serde`, and unit-test with `cargo test`.

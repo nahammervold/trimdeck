@@ -74,7 +74,7 @@ impl Dimensions for GridSize {
     }
 }
 
-/// Bridges `alacritty_terminal` internal callbacks to Switchboard's channel & PTY writer.
+/// Bridges `alacritty_terminal` internal callbacks to Trimdeck's channel & PTY writer.
 #[derive(Clone)]
 pub struct TermEventProxy {
     tab_id: TabId,
@@ -163,7 +163,7 @@ impl TerminalSession {
 
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
-        cmd.env("TERM_PROGRAM", "Switchboard");
+        cmd.env("TERM_PROGRAM", "Trimdeck");
 
         let child = pair
             .slave
@@ -613,10 +613,10 @@ mod tests {
 
     #[test]
     fn extracts_urls_and_trims_surrounding_punctuation() {
-        let line = "See (https://github.com/nahammervold/switchboard.) for details!";
+        let line = "See (https://github.com/nahammervold/trimdeck.) for details!";
         assert_eq!(
             extract_url_at_offset(line, 12).as_deref(),
-            Some("https://github.com/nahammervold/switchboard")
+            Some("https://github.com/nahammervold/trimdeck")
         );
         assert_eq!(extract_url_at_offset(line, 1), None);
         assert_eq!(

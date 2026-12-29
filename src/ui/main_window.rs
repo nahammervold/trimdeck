@@ -1,4 +1,4 @@
-//! Root Switchboard window state & layout.
+//! Root Trimdeck window state & layout.
 //!
 //! Ownership overview:
 //! - `workspaces`: ordered list of workspaces shown in the left sidebar.
@@ -114,7 +114,7 @@ fn default_start_dir() -> Option<PathBuf> {
         .or_else(|| std::env::current_dir().ok())
 }
 
-pub struct SwitchboardWindow {
+pub struct TrimdeckWindow {
     pub groups: Vec<WorkspaceGroup>,
     pub workspaces: Vec<Workspace>,
     pub active_workspace: Option<WorkspaceId>,
@@ -163,7 +163,7 @@ pub struct SwitchboardWindow {
     root_focus: FocusHandle,
 }
 
-impl SwitchboardWindow {
+impl TrimdeckWindow {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (events_tx, events_rx) = flume::unbounded::<TerminalEvent>();
         let loaded_prefs = preferences::load_preferences();
@@ -614,7 +614,7 @@ impl SwitchboardWindow {
             .iter()
             .find(|ws| ws.tabs.contains(&tab_id))
             .map(|ws| ws.name.clone())
-            .unwrap_or_else(|| "Switchboard".to_string());
+            .unwrap_or_else(|| "Trimdeck".to_string());
         let title = format!("{ws_name} · {tab_title}");
 
         cx.background_executor()
@@ -788,7 +788,7 @@ impl SwitchboardWindow {
         };
 
         if let Err(err) = persistence::save_session(&saved) {
-            eprintln!("[Switchboard] Failed to persist session: {err}");
+            eprintln!("[Trimdeck] Failed to persist session: {err}");
         }
     }
 
@@ -1222,7 +1222,7 @@ impl SwitchboardWindow {
                 }
             }
             Err(err) => {
-                eprintln!("[Switchboard] Failed to restore terminal tab: {err}");
+                eprintln!("[Trimdeck] Failed to restore terminal tab: {err}");
             }
         }
     }
@@ -1275,7 +1275,7 @@ impl SwitchboardWindow {
                 window.focus(&focus_handle, cx);
             }
             Err(err) => {
-                eprintln!("[Switchboard] Failed to spawn terminal tab: {err}");
+                eprintln!("[Trimdeck] Failed to spawn terminal tab: {err}");
             }
         }
     }
@@ -1667,7 +1667,7 @@ impl SwitchboardWindow {
         }
 
         if let Err(err) = preferences::save_preferences(&self.preferences) {
-            eprintln!("[Switchboard] Failed to persist preferences: {err}");
+            eprintln!("[Trimdeck] Failed to persist preferences: {err}");
         }
         cx.notify();
     }
@@ -2437,7 +2437,7 @@ impl SwitchboardWindow {
         }
     }
 
-    /// Opens the repo `.switchboard/workflows.toml` (when `prefer_repo` and present) or global
+    /// Opens the repo `.trimdeck/workflows.toml` (when `prefer_repo` and present) or global
     /// `workflows.toml` in the user's default editor.
     pub fn open_workflow_config(&mut self, prefer_repo: bool, cx: &mut Context<Self>) {
         let path = if prefer_repo {
@@ -2457,13 +2457,13 @@ impl SwitchboardWindow {
     }
 }
 
-impl Focusable for SwitchboardWindow {
+impl Focusable for TrimdeckWindow {
     fn focus_handle(&self, _cx: &gpui::App) -> FocusHandle {
         self.root_focus.clone()
     }
 }
 
-impl Render for SwitchboardWindow {
+impl Render for TrimdeckWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.pending_rename_focus {
             self.pending_rename_focus = false;
@@ -2491,7 +2491,7 @@ impl Render for SwitchboardWindow {
             .and_then(|tid| self.tab_views.get(&tid).cloned());
 
         div()
-            .id("switchboard-root")
+            .id("trimdeck-root")
             .relative()
             .flex()
             .flex_row()

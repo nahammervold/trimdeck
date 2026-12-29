@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 /// Returns the current working directory of process `pid`, if accessible.
 ///
-/// This complements `OSC 7` so Switchboard tracks `cd` changes even in shells
+/// This complements `OSC 7` so Trimdeck tracks `cd` changes even in shells
 /// that don't have an `OSC 7` prompt hook configured.
 #[cfg(target_os = "macos")]
 pub fn process_cwd(pid: u32) -> Option<PathBuf> {
@@ -263,7 +263,7 @@ pub fn active_agent_resume_commands(_shell_pids: &[u32]) -> HashMap<u32, String>
 /// Returns a short description of an active child process running under `shell_pid`,
 /// or `None` if the shell is idle at its prompt.
 ///
-/// Used by Switchboard's busy-tab close confirmation before terminating a tab.
+/// Used by Trimdeck's busy-tab close confirmation before terminating a tab.
 #[cfg(unix)]
 pub fn foreground_child_command(shell_pid: u32) -> Option<String> {
     use std::process::Command;
