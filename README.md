@@ -52,7 +52,7 @@ Trimdeck enforces one simple layout rule: **workspaces in the sidebar, tabs acro
 - **Reorder & group**: Drag tabs to reorder them in the tab bar, or drag workspaces in the sidebar to reorder, group under a section header, or ungroup.
 - **Inline rename**: Double-click any workspace, workspace group header, or tab to rename it inline (`Enter` to confirm, `Esc` to cancel).
 - **Customize workspace badge**: Click a workspace's icon/color badge in the sidebar to pick a custom accent color and icon.
-- **Copy Git branch & inspect diffs**: Click `git: <branch>` in the bottom status bar to copy the branch name (or run **Copy Git Branch Name** from the Command Palette). Click the `⑂` icon next to it (or press `⌘G`) to open the Git Inspector, switch comparison modes (**Branch vs Base**, **Working Tree**, or click/arrow through commits), change the base branch from the header dropdown, and refresh on demand with `↻`.
+- **Copy Git branch & inspect diffs**: Click `git: <branch>` in the bottom status bar to copy the branch name (or run **Copy Git Branch Name** from the Command Palette). Click the `⑂` icon next to it (or press `⌘G`) to open the Git Inspector, view local feature branches alongside your base branch, switch comparison modes (**Branch vs Base**, **Working Tree** including untracked files, or click/arrow through commits), pick files from the vertical changed-files sidebar, change the base branch from the header dropdown, and refresh on demand with `↻`.
 
 ---
 
