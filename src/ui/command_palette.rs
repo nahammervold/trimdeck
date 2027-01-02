@@ -25,6 +25,8 @@ pub enum PaletteAction {
     JumpToUnread,
     ClearScrollback,
     OpenPreferences,
+    CopyGitBranch,
+    ToggleGitModal,
 }
 
 /// Single ranked entry displayed in the Command Palette list.
@@ -82,6 +84,72 @@ pub fn fuzzy_score(query: &str, candidate: &str) -> Option<i32> {
     }
 
     None
+}
+
+/// Returns the built-in Command Palette quick actions.
+///
+/// Git-specific actions (`Copy Git Branch Name`, `Open Git Graph`) are included
+/// only when `has_git_repo` is `true`.
+pub(crate) fn builtin_action_items(
+    has_git_repo: bool,
+) -> Vec<(&'static str, Option<&'static str>, PaletteAction)> {
+    use crate::actions::shortcuts;
+    let mut actions = vec![
+        (
+            "New Workspace",
+            Some(shortcuts::NEW_WORKSPACE),
+            PaletteAction::NewWorkspace,
+        ),
+        (
+            "New Terminal Tab",
+            Some(shortcuts::NEW_TAB),
+            PaletteAction::NewTab,
+        ),
+        (
+            "Open Preferences",
+            Some(shortcuts::PREFERENCES),
+            PaletteAction::OpenPreferences,
+        ),
+    ];
+
+    if has_git_repo {
+        actions.push(("Copy Git Branch Name", None, PaletteAction::CopyGitBranch));
+        actions.push((
+            "Open Git Graph",
+            Some(shortcuts::GIT_GRAPH),
+            PaletteAction::ToggleGitModal,
+        ));
+    }
+
+    actions.extend([
+        (
+            "Toggle Sidebar",
+            Some(shortcuts::TOGGLE_SIDEBAR),
+            PaletteAction::ToggleSidebar,
+        ),
+        (
+            "Toggle Workflow Drawer",
+            Some(shortcuts::TOGGLE_WORKFLOW_DRAWER),
+            PaletteAction::ToggleWorkflowDrawer,
+        ),
+        (
+            "Run Next Workflow Step",
+            Some(shortcuts::RUN_NEXT_WORKFLOW_STEP),
+            PaletteAction::RunNextWorkflowStep,
+        ),
+        (
+            "Jump to Latest Alert",
+            Some(shortcuts::JUMP_TO_UNREAD),
+            PaletteAction::JumpToUnread,
+        ),
+        (
+            "Clear Terminal Scrollback",
+            Some(shortcuts::CLEAR_SCROLLBACK),
+            PaletteAction::ClearScrollback,
+        ),
+    ]);
+
+    actions
 }
 
 /// Builds and ranks all Command Palette entries matching `query`.
@@ -171,51 +239,10 @@ pub fn build_palette_items(app: &TrimdeckWindow, query: &str) -> Vec<PaletteItem
     }
 
     // 4. Built-in quick actions.
-    use crate::actions::shortcuts;
-    let actions = [
-        (
-            "New Workspace",
-            Some(shortcuts::NEW_WORKSPACE),
-            PaletteAction::NewWorkspace,
-        ),
-        (
-            "New Terminal Tab",
-            Some(shortcuts::NEW_TAB),
-            PaletteAction::NewTab,
-        ),
-        (
-            "Open Preferences",
-            Some(shortcuts::PREFERENCES),
-            PaletteAction::OpenPreferences,
-        ),
-        (
-            "Toggle Sidebar",
-            Some(shortcuts::TOGGLE_SIDEBAR),
-            PaletteAction::ToggleSidebar,
-        ),
-        (
-            "Toggle Workflow Drawer",
-            Some(shortcuts::TOGGLE_WORKFLOW_DRAWER),
-            PaletteAction::ToggleWorkflowDrawer,
-        ),
-        (
-            "Run Next Workflow Step",
-            Some(shortcuts::RUN_NEXT_WORKFLOW_STEP),
-            PaletteAction::RunNextWorkflowStep,
-        ),
-        (
-            "Jump to Latest Alert",
-            Some(shortcuts::JUMP_TO_UNREAD),
-            PaletteAction::JumpToUnread,
-        ),
-        (
-            "Clear Terminal Scrollback",
-            Some(shortcuts::CLEAR_SCROLLBACK),
-            PaletteAction::ClearScrollback,
-        ),
-    ];
-
-    for (title, shortcut, action) in actions {
+    let has_git_repo = app
+        .active_workspace
+        .is_some_and(|id| app.workspace_git.contains_key(&id));
+    for (title, shortcut, action) in builtin_action_items(has_git_repo) {
         let search = format!("action command {title}");
         push_if_match(
             PaletteItem {
@@ -472,5 +499,29 @@ mod tests {
         assert!(prefix > scattered);
         assert_eq!(fuzzy_score("xyz", "api-server"), None);
         assert_eq!(fuzzy_score("", "anything"), Some(0));
+    }
+
+    #[test]
+    fn git_palette_actions_appear_only_when_in_git_repo() {
+        let in_repo = builtin_action_items(true);
+        assert!(in_repo
+            .iter()
+            .any(|(title, _, action)| *title == "Copy Git Branch Name"
+                && *action == PaletteAction::CopyGitBranch));
+        assert!(in_repo
+            .iter()
+            .any(|(title, _, action)| *title == "Open Git Graph"
+                && *action == PaletteAction::ToggleGitModal));
+
+        let not_in_repo = builtin_action_items(false);
+        assert!(!not_in_repo
+            .iter()
+            .any(|(_, _, action)| *action == PaletteAction::CopyGitBranch));
+        assert!(!not_in_repo
+            .iter()
+            .any(|(_, _, action)| *action == PaletteAction::ToggleGitModal));
+
+        assert!(fuzzy_score("copy branch", "Copy Git Branch Name").is_some());
+        assert!(fuzzy_score("git graph", "Open Git Graph").is_some());
     }
 }
