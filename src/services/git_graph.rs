@@ -8,6 +8,9 @@ use crate::models::{GitCommit, GitGraphNode, GitGraphSnapshot};
 /// Maximum number of commits loaded for the focused graph view.
 pub const MAX_GRAPH_COMMITS: usize = 100;
 
+/// Maximum number of additional local branches included alongside `HEAD` and `base`.
+const MAX_EXTRA_LOCAL_BRANCHES: usize = 12;
+
 /// Detects the default base branch from available refs and optional `origin/HEAD` target.
 ///
 /// Precedence order:
@@ -298,7 +301,8 @@ pub fn inspect_git_graph(
             .and_then(|out| parse_ahead_behind(&out))
     });
 
-    // Build focused revision list: HEAD, base, origin/<base>, origin/<current>.
+    // Build focused revision list: HEAD, base, origin/<base>, origin/<current>,
+    // plus local feature branches so they appear alongside main in the graph.
     let mut revs: Vec<String> = vec!["HEAD".to_string()];
     if let Some(base) = base_branch.as_deref() {
         revs.push(base.to_string());
@@ -313,6 +317,19 @@ pub fn inspect_git_graph(
         && !revs.contains(&origin_cur)
     {
         revs.push(origin_cur);
+    }
+    let mut extra_local = 0usize;
+    for branch in &available_branches {
+        if extra_local >= MAX_EXTRA_LOCAL_BRANCHES {
+            break;
+        }
+        if !branch.starts_with("origin/")
+            && (is_detached || branch != &current_branch)
+            && !revs.iter().any(|r| r == branch)
+        {
+            revs.push(branch.clone());
+            extra_local += 1;
+        }
     }
 
     let max_count = format!("--max-count={MAX_GRAPH_COMMITS}");
@@ -648,6 +665,40 @@ mod tests {
         let non_git = root.join("not-a-repo");
         fs::create_dir_all(&non_git).unwrap();
         assert!(inspect_git_graph(&non_git, None).is_err());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn integration_includes_local_feature_branches_alongside_main() {
+        let root = make_temp_dir("git-graph-feature-side");
+        run_git(&root, &["init", "-b", "main"]);
+        fs::write(root.join("base.txt"), "base\n").unwrap();
+        run_git(&root, &["add", "base.txt"]);
+        run_git(&root, &["commit", "-m", "base commit"]);
+
+        run_git(&root, &["checkout", "-b", "feat/side"]);
+        fs::write(root.join("side.txt"), "side work\n").unwrap();
+        run_git(&root, &["add", "side.txt"]);
+        run_git(&root, &["commit", "-m", "side feature commit"]);
+
+        run_git(&root, &["checkout", "main"]);
+        fs::write(root.join("main.txt"), "main work\n").unwrap();
+        run_git(&root, &["add", "main.txt"]);
+        run_git(&root, &["commit", "-m", "main commit"]);
+
+        let snap = inspect_git_graph(&root, None).expect("inspect_git_graph should succeed");
+        assert_eq!(snap.current_branch, "main");
+        assert!(
+            snap.nodes
+                .iter()
+                .any(|n| n.commit.refs.iter().any(|r| r == "feat/side")),
+            "expected local feature branch feat/side to appear alongside main"
+        );
+        assert!(
+            snap.nodes.iter().any(|n| n.lane > 0),
+            "expected feature branch and main to occupy separate lanes"
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

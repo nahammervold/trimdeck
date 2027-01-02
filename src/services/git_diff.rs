@@ -1,6 +1,8 @@
 //! Unified-diff parsing and side-by-side row pairing for the Git Inspector modal.
 
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Component, Path};
 
 use crate::models::{DiffLineKind, FileDiff, GitDiffSource, SideBySideRow};
 use crate::services::git_graph::run_git_readonly;
@@ -10,6 +12,9 @@ pub const MAX_DIFF_LINES: usize = 1000;
 
 /// Default maximum byte size of diff text kept per file before truncation.
 pub const MAX_DIFF_BYTES: usize = 256 * 1024;
+
+/// Maximum number of untracked files included in Working Tree diffs.
+pub const MAX_UNTRACKED_FILES: usize = 50;
 
 /// Parses `git diff --unified=3` output into structured [`FileDiff`] entries
 /// using [`MAX_DIFF_LINES`] and [`MAX_DIFF_BYTES`] as per-file truncation limits.
@@ -54,8 +59,10 @@ pub fn parse_unified_diff_with_limits(
 /// Supported modes:
 /// - [`GitDiffSource::BranchVsBase`]: diffs `merge-base(HEAD, base)..HEAD`
 /// - [`GitDiffSource::Commit`]: diffs a single commit via `git show`
-/// - [`GitDiffSource::WorkingTree`]: diffs tracked staged and unstaged changes against `HEAD`
+/// - [`GitDiffSource::WorkingTree`]: diffs tracked staged and unstaged changes against `HEAD`,
+///   plus untracked non-ignored files (up to [`MAX_UNTRACKED_FILES`])
 pub fn inspect_git_diff(dir: &Path, source: &GitDiffSource) -> Result<Vec<FileDiff>, String> {
+    let is_working_tree = matches!(source, GitDiffSource::WorkingTree);
     let raw = match source {
         GitDiffSource::BranchVsBase { base } => {
             validate_rev(base, "base branch")?;
@@ -103,7 +110,128 @@ pub fn inspect_git_diff(dir: &Path, source: &GitDiffSource) -> Result<Vec<FileDi
         }
     };
 
-    Ok(parse_unified_diff(&raw))
+    let mut files = parse_unified_diff(&raw);
+    if is_working_tree {
+        append_untracked_diffs(dir, &mut files);
+    }
+    Ok(files)
+}
+
+fn append_untracked_diffs(dir: &Path, files: &mut Vec<FileDiff>) {
+    let Ok(out) = run_git_readonly(dir, &["ls-files", "--others", "--exclude-standard", "-z"])
+    else {
+        return;
+    };
+
+    let mut added_count = 0usize;
+    for raw_path in out.split('\0') {
+        if added_count >= MAX_UNTRACKED_FILES {
+            break;
+        }
+        let rel = raw_path.trim_matches(['\r', '\n']);
+        if rel.is_empty() || files.iter().any(|f| f.path == rel) {
+            continue;
+        }
+        let rel_path = Path::new(rel);
+        if rel_path.is_absolute()
+            || rel_path
+                .components()
+                .any(|c| matches!(c, Component::ParentDir))
+        {
+            continue;
+        }
+        let full_path = dir.join(rel_path);
+        // Never follow untracked symlinks (could point outside the repository).
+        let Ok(meta) = fs::symlink_metadata(&full_path) else {
+            continue;
+        };
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        let Ok(file) = File::open(&full_path) else {
+            continue;
+        };
+        let mut bytes = Vec::new();
+        if file
+            .take((MAX_DIFF_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .is_err()
+        {
+            continue;
+        }
+        let size_truncated = bytes.len() > MAX_DIFF_BYTES;
+        if size_truncated {
+            bytes.truncate(MAX_DIFF_BYTES);
+        }
+        let mut diff = build_untracked_file_diff(rel, &bytes, MAX_DIFF_LINES, MAX_DIFF_BYTES);
+        if size_truncated {
+            diff.truncated = true;
+        }
+        files.push(diff);
+        added_count += 1;
+    }
+}
+
+/// Builds a synthetic [`FileDiff`] with status `"untracked"` from raw file bytes.
+///
+/// Flags files containing a NUL byte in the first 8 KiB as binary and applies
+/// `max_lines` / `max_bytes` truncation limits consistently with tracked diffs.
+pub fn build_untracked_file_diff(
+    path: &str,
+    bytes: &[u8],
+    max_lines: usize,
+    max_bytes: usize,
+) -> FileDiff {
+    let sample_len = bytes.len().min(8192);
+    if bytes[..sample_len].contains(&0) {
+        return FileDiff {
+            path: path.to_string(),
+            old_path: None,
+            status: "untracked".to_string(),
+            is_binary: true,
+            truncated: false,
+            additions: 0,
+            deletions: 0,
+            rows: Vec::new(),
+        };
+    }
+
+    let text = String::from_utf8_lossy(bytes);
+    let mut rows = Vec::new();
+    let mut additions = 0usize;
+    let mut bytes_used = 0usize;
+    let mut truncated = false;
+
+    for (idx, line) in text.lines().enumerate() {
+        additions += 1;
+        if truncated {
+            continue;
+        }
+        let line_bytes = line.len() + 1;
+        if rows.len() >= max_lines || bytes_used.saturating_add(line_bytes) > max_bytes {
+            truncated = true;
+            continue;
+        }
+        bytes_used += line_bytes;
+        rows.push(SideBySideRow {
+            kind: DiffLineKind::Added,
+            left_line_no: None,
+            left_text: String::new(),
+            right_line_no: Some(idx + 1),
+            right_text: line.to_string(),
+        });
+    }
+
+    FileDiff {
+        path: path.to_string(),
+        old_path: None,
+        status: "untracked".to_string(),
+        is_binary: false,
+        truncated,
+        additions,
+        deletions: 0,
+        rows,
+    }
 }
 
 struct FileBuilder {
@@ -595,16 +723,95 @@ Binary files /dev/null and b/assets/my logo.png differ
             .expect("commit diff succeeds");
         assert_eq!(commit_diffs.len(), 2);
 
-        // Working tree diff shows both staged and unstaged modifications.
+        // Working tree diff shows staged, unstaged, and untracked files.
         fs::write(dir.join("app.txt"), "one\nTWO\nthree\n").unwrap();
         run_git(&dir, &["add", "app.txt"]);
         fs::write(dir.join("extra.txt"), "new file\nunstaged\n").unwrap();
+        fs::create_dir_all(dir.join(".agent-plans")).unwrap();
+        fs::write(dir.join(".agent-plans/plan.md"), "# Plan\nline 2\n").unwrap();
+        fs::write(dir.join("blob.bin"), [0u8, 1, 2, 3, 255]).unwrap();
         let wt_diffs = inspect_git_diff(&dir, &GitDiffSource::WorkingTree)
             .expect("working tree diff succeeds");
-        assert_eq!(wt_diffs.len(), 2);
+        assert_eq!(wt_diffs.len(), 4);
         assert!(wt_diffs.iter().any(|f| f.path == "app.txt"));
         assert!(wt_diffs.iter().any(|f| f.path == "extra.txt"));
+        let untracked_md = wt_diffs
+            .iter()
+            .find(|f| f.path == ".agent-plans/plan.md")
+            .expect("untracked markdown file should be included");
+        assert_eq!(untracked_md.status, "untracked");
+        assert!(!untracked_md.is_binary);
+        assert_eq!(untracked_md.additions, 2);
+        assert_eq!(untracked_md.deletions, 0);
+        let untracked_bin = wt_diffs
+            .iter()
+            .find(|f| f.path == "blob.bin")
+            .expect("untracked binary file should be included");
+        assert_eq!(untracked_bin.status, "untracked");
+        assert!(untracked_bin.is_binary);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn build_untracked_file_diff_truncates_large_files_and_flags_binary() {
+        let mut big = String::new();
+        for i in 0..1200 {
+            big.push_str(&format!("line {i}\n"));
+        }
+        let diff =
+            build_untracked_file_diff("notes.txt", big.as_bytes(), MAX_DIFF_LINES, MAX_DIFF_BYTES);
+        assert_eq!(diff.path, "notes.txt");
+        assert_eq!(diff.status, "untracked");
+        assert!(!diff.is_binary);
+        assert!(diff.truncated);
+        assert_eq!(diff.additions, 1200);
+        assert_eq!(diff.deletions, 0);
+        assert_eq!(diff.rows.len(), MAX_DIFF_LINES);
+
+        let bin = build_untracked_file_diff(
+            "img.png",
+            b"\x89PNG\r\n\x1a\n\0\0",
+            MAX_DIFF_LINES,
+            MAX_DIFF_BYTES,
+        );
+        assert!(bin.is_binary);
+        assert!(bin.rows.is_empty());
+    }
+
+    #[test]
+    fn integration_skips_untracked_symlinks_and_caps_oversized_files() {
+        let root = std::env::temp_dir().join(format!("trimdeck-git-wt-sec-{}", uuid::Uuid::new_v4()));
+        let repo = root.join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let outside = root.join("secret.txt");
+        fs::write(&outside, "outside-secret\n").unwrap();
+
+        run_git(&repo, &["init", "-b", "main"]);
+        fs::write(repo.join("tracked.txt"), "ok\n").unwrap();
+        run_git(&repo, &["add", "tracked.txt"]);
+        run_git(&repo, &["commit", "-m", "initial"]);
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, repo.join("leak-link.txt")).unwrap();
+
+        // Write a file larger than MAX_DIFF_BYTES so we verify bounded reading sets truncated.
+        let oversized = "abcdefghij\n".repeat((MAX_DIFF_BYTES / 10) + 50);
+        fs::write(repo.join("huge.txt"), oversized).unwrap();
+
+        let diffs = inspect_git_diff(&repo, &GitDiffSource::WorkingTree)
+            .expect("working tree diff succeeds");
+
+        assert!(
+            !diffs.iter().any(|f| f.path == "leak-link.txt"),
+            "untracked symlink must not be read into diff view"
+        );
+        let huge = diffs
+            .iter()
+            .find(|f| f.path == "huge.txt")
+            .expect("oversized untracked file should still appear");
+        assert!(huge.truncated);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

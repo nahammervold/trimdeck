@@ -420,10 +420,10 @@ pub fn render_git_modal(
                 .relative()
                 .flex()
                 .flex_col()
-                .w(px(1080.0))
-                .max_w(relative(0.94))
-                .h(px(680.0))
-                .max_h(relative(0.90))
+                .w(px(1240.0))
+                .max_w(relative(0.95))
+                .h(px(720.0))
+                .max_h(relative(0.92))
                 .rounded(px(10.0))
                 .bg(Theme::chrome_bg())
                 .border_1()
@@ -769,7 +769,7 @@ fn render_graph_pane(
     div()
         .flex()
         .flex_col()
-        .w(px(360.0))
+        .w(px(330.0))
         .flex_shrink_0()
         .h_full()
         .border_r_1()
@@ -938,99 +938,269 @@ fn render_graph_row(
         )
 }
 
+fn split_file_path(path: &str) -> (&str, &str) {
+    match path.rsplit_once('/') {
+        Some((dir, name)) => (dir, name),
+        None => ("", path),
+    }
+}
+
+fn file_status_badge(status: &str) -> (&'static str, Hsla) {
+    match status {
+        "added" => ("A", rgb(0x6bd49c).into()),
+        "deleted" => ("D", rgb(0xf26d7d).into()),
+        "renamed" => ("R", rgb(0x74a8f8).into()),
+        "untracked" => ("?", rgb(0xeab05c).into()),
+        _ => ("M", rgb(0x5cd6cc).into()),
+    }
+}
+
 fn render_diff_pane(
     state: &GitModalState,
     mono_font: &str,
     cx: &mut Context<TrimdeckWindow>,
 ) -> impl IntoElement {
     let selected = state.selected_file();
+    let mode_label = match &state.diff_mode {
+        GitDiffMode::BranchVsBase => "Branch vs Base",
+        GitDiffMode::WorkingTree => "Working Tree",
+        GitDiffMode::Commit(_) => "Commit",
+    };
 
     div()
         .flex()
-        .flex_col()
+        .flex_row()
         .flex_1()
         .min_w_0()
+        .min_h_0()
         .h_full()
         .bg(Theme::terminal_bg())
         .child(
             div()
-                .id("git-file-tabs")
                 .flex()
-                .items_center()
-                .gap(px(6.0))
-                .px(px(10.0))
-                .py(px(6.0))
-                .max_h(px(108.0))
-                .overflow_y_scroll()
-                .border_b_1()
+                .flex_col()
+                .w(px(230.0))
+                .flex_shrink_0()
+                .h_full()
+                .border_r_1()
                 .border_color(Theme::border())
                 .bg(Theme::chrome_bg())
-                .flex_wrap()
-                .when(state.diffs.is_empty(), |el| {
-                    el.child(
-                        div()
-                            .text_xs()
-                            .text_color(Theme::text_muted())
-                            .child(match &state.diff_mode {
-                                GitDiffMode::BranchVsBase => "Branch vs Base",
-                                GitDiffMode::WorkingTree => "Working Tree",
-                                GitDiffMode::Commit(_) => "Commit",
-                            }),
-                    )
-                })
-                .children(state.diffs.iter().enumerate().map(|(idx, file)| {
-                    let is_active = idx == state.selected_file_idx;
-                    let label = format!("{} (+{} -{})", file.path, file.additions, file.deletions);
+                .child(
                     div()
-                        .id(("git-file-tab", idx))
-                        .px(px(7.0))
-                        .py(px(2.0))
-                        .rounded(px(4.0))
-                        .flex_shrink_0()
+                        .px(px(10.0))
+                        .py(px(6.0))
+                        .border_b_1()
+                        .border_color(Theme::border())
                         .text_xs()
-                        .cursor_pointer()
-                        .when(is_active, |el| {
-                            el.bg(Theme::surface_active())
-                                .text_color(Theme::text_primary())
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(Theme::text_muted())
+                        .child(if state.diffs.is_empty() {
+                            mode_label.to_string()
+                        } else {
+                            format!("Changed Files ({})", state.diffs.len())
+                        }),
+                )
+                .child(
+                    div()
+                        .id("git-file-list")
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .when(state.diffs.is_empty() && !state.diff_loading, |el| {
+                            el.child(
+                                div()
+                                    .p(px(10.0))
+                                    .text_xs()
+                                    .text_color(Theme::text_muted())
+                                    .child("No changed files."),
+                            )
                         })
-                        .when(!is_active, |el| {
-                            el.text_color(Theme::text_secondary())
-                                .hover(|s| s.bg(Theme::surface_hover()))
-                        })
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.select_git_diff_file(idx, cx);
-                            }),
-                        )
-                        .child(label)
-                })),
+                        .children(state.diffs.iter().enumerate().map(|(idx, file)| {
+                            render_changed_file_row(idx, file, idx == state.selected_file_idx, cx)
+                        })),
+                ),
         )
         .child(
             div()
-                .id("git-diff-scroll")
+                .flex()
+                .flex_col()
                 .flex_1()
+                .min_w_0()
                 .min_h_0()
-                .overflow_y_scroll()
-                .when(state.diff_loading, |el| {
-                    el.child(pane_message("Loading diff…"))
-                })
-                .when(!state.diff_loading && state.diff_error.is_some(), |el| {
-                    let msg = state.diff_error.clone().unwrap_or_default();
-                    el.child(alert_banner(&msg))
-                })
-                .when(!state.diff_loading && state.diff_error.is_none(), |el| {
-                    match selected {
-                        None if state.graph.is_none() && state.graph_error.is_some() => el.child(
-                            pane_message(
-                                "Open a tab inside a Git repository to inspect commits and diffs.",
+                .h_full()
+                .when_some(selected, |el, file| {
+                    let (badge, badge_color) = file_status_badge(&file.status);
+                    let header_path = match &file.old_path {
+                        Some(old) => format!("{old} → {}", file.path),
+                        None => file.path.clone(),
+                    };
+                    el.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(8.0))
+                            .px(px(10.0))
+                            .py(px(6.0))
+                            .border_b_1()
+                            .border_color(Theme::border())
+                            .bg(Theme::chrome_bg())
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .px(px(4.0))
+                                            .rounded(px(3.0))
+                                            .border_1()
+                                            .border_color(badge_color)
+                                            .text_xs()
+                                            .text_color(badge_color)
+                                            .flex_shrink_0()
+                                            .child(badge),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(Theme::text_primary())
+                                            .truncate()
+                                            .child(header_path),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_xs()
+                                    .text_color(Theme::text_muted())
+                                    .child(if file.is_binary {
+                                        "binary".to_string()
+                                    } else {
+                                        format!("+{} -{}", file.additions, file.deletions)
+                                    }),
                             ),
-                        ),
-                        None => el.child(pane_message("No changes to display.")),
-                        Some(file) => el.child(render_file_diff(file, mono_font)),
-                    }
-                }),
+                    )
+                })
+                .child(
+                    div()
+                        .id("git-diff-scroll")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .when(state.diff_loading, |el| {
+                            el.child(pane_message("Loading diff…"))
+                        })
+                        .when(!state.diff_loading && state.diff_error.is_some(), |el| {
+                            let msg = state.diff_error.clone().unwrap_or_default();
+                            el.child(alert_banner(&msg))
+                        })
+                        .when(!state.diff_loading && state.diff_error.is_none(), |el| {
+                            match selected {
+                                None if state.graph.is_none() && state.graph_error.is_some() => el
+                                    .child(pane_message(
+                                        "Open a tab inside a Git repository to inspect commits and diffs.",
+                                    )),
+                                None => el.child(pane_message("No changes to display.")),
+                                Some(file) => el.child(render_file_diff(file, mono_font)),
+                            }
+                        }),
+                ),
+        )
+}
+
+fn render_changed_file_row(
+    idx: usize,
+    file: &FileDiff,
+    is_active: bool,
+    cx: &mut Context<TrimdeckWindow>,
+) -> impl IntoElement + use<> {
+    let (badge, badge_color) = file_status_badge(&file.status);
+    let (dir, name) = split_file_path(&file.path);
+    let dir_owned = dir.to_string();
+    let name_owned = name.to_string();
+    let stats = if file.is_binary {
+        "bin".to_string()
+    } else {
+        format!("+{} -{}", file.additions, file.deletions)
+    };
+
+    div()
+        .id(("git-file-row", idx))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(6.0))
+        .px(px(10.0))
+        .py(px(6.0))
+        .border_b_1()
+        .border_color(Theme::border())
+        .cursor_pointer()
+        .when(is_active, |el| el.bg(Theme::surface_active()))
+        .when(!is_active, |el| el.hover(|s| s.bg(Theme::surface_hover())))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.select_git_diff_file(idx, cx);
+            }),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .w(px(16.0))
+                        .flex()
+                        .justify_center()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(badge_color)
+                        .child(badge),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(if is_active {
+                                    Theme::text_primary()
+                                } else {
+                                    Theme::text_secondary()
+                                })
+                                .truncate()
+                                .child(name_owned),
+                        )
+                        .when(!dir_owned.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(Theme::text_muted())
+                                    .truncate()
+                                    .child(dir_owned),
+                            )
+                        }),
+                ),
+        )
+        .child(
+            div()
+                .flex_shrink_0()
+                .text_xs()
+                .text_color(Theme::text_muted())
+                .child(stats),
         )
 }
 
@@ -1511,5 +1681,19 @@ mod tests {
         assert!(state.base_menu_open);
         let _ = state.select_commit("aaa1111".to_string());
         assert!(!state.base_menu_open);
+    }
+
+    #[test]
+    fn split_file_path_and_status_badges_handle_nested_and_untracked_files() {
+        assert_eq!(split_file_path("README.md"), ("", "README.md"));
+        assert_eq!(
+            split_file_path("src/ui/git_modal.rs"),
+            ("src/ui", "git_modal.rs")
+        );
+        assert_eq!(file_status_badge("added").0, "A");
+        assert_eq!(file_status_badge("modified").0, "M");
+        assert_eq!(file_status_badge("deleted").0, "D");
+        assert_eq!(file_status_badge("renamed").0, "R");
+        assert_eq!(file_status_badge("untracked").0, "?");
     }
 }
