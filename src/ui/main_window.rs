@@ -1675,6 +1675,18 @@ impl TrimdeckWindow {
         cx.notify();
     }
 
+    /// Toggles visibility of the Git Inspector commit graph column.
+    pub fn toggle_git_graph_collapsed(&mut self, cx: &mut Context<Self>) {
+        self.git_modal.toggle_graph_collapsed();
+        cx.notify();
+    }
+
+    /// Toggles visibility of the Git Inspector changed-files sidebar column.
+    pub fn toggle_git_files_collapsed(&mut self, cx: &mut Context<Self>) {
+        self.git_modal.toggle_files_collapsed();
+        cx.notify();
+    }
+
     /// Toggles the base-branch selector dropdown inside the Git Inspector header.
     pub fn toggle_git_base_menu(&mut self, cx: &mut Context<Self>) {
         self.git_modal.toggle_base_menu();
