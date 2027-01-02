@@ -1,6 +1,8 @@
 //! Background services: OS platform inspection, Git context, notifications, and JSON persistence.
 
 pub mod context_monitor;
+pub mod git_diff;
+pub mod git_graph;
 pub mod notifications;
 pub mod persistence;
 pub mod platform;
