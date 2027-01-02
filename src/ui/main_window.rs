@@ -1557,6 +1557,7 @@ impl TrimdeckWindow {
 
     /// Copies the branch shown in the Git Inspector modal header, falling back to the loaded graph.
     pub fn copy_git_modal_branch(&mut self, cx: &mut Context<Self>) {
+        self.git_modal.close_base_menu();
         let Some(ws_id) = self.active_workspace else {
             return;
         };
@@ -1674,6 +1675,22 @@ impl TrimdeckWindow {
         cx.notify();
     }
 
+    /// Toggles the base-branch selector dropdown inside the Git Inspector header.
+    pub fn toggle_git_base_menu(&mut self, cx: &mut Context<Self>) {
+        self.git_modal.toggle_base_menu();
+        cx.notify();
+    }
+
+    /// Selects a new base branch in the Git Inspector and reloads the graph and diff.
+    pub fn select_git_base_branch(&mut self, base: String, cx: &mut Context<Self>) {
+        if let Some(req_id) = self.git_modal.set_preferred_base(base) {
+            let dir = self.git_modal.workspace_dir.clone();
+            let preferred_base = self.git_modal.preferred_base.clone();
+            self.spawn_git_graph_load(req_id, dir, preferred_base, cx);
+            cx.notify();
+        }
+    }
+
     /// Handles `Escape` and `↑`/`↓` commit navigation inside the Git Inspector modal.
     pub fn handle_git_modal_key_down(
         &mut self,
@@ -1687,6 +1704,10 @@ impl TrimdeckWindow {
         cx.stop_propagation();
 
         match event.keystroke.key.as_str() {
+            "escape" if self.git_modal.base_menu_open => {
+                self.git_modal.close_base_menu();
+                cx.notify();
+            }
             "escape" => self.close_git_modal(window, cx),
             "down" => {
                 let req = self.git_modal.step_commit(1);
