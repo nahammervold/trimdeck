@@ -8,7 +8,10 @@ pub mod tab;
 pub mod workflow;
 pub mod workspace;
 
-pub use context::GitStatus;
+pub use context::{
+    DiffLineKind, FileDiff, GitCommit, GitDiffSource, GitGraphNode, GitGraphSnapshot, GitStatus,
+    SideBySideRow,
+};
 pub use tab::{TabId, TabMetadata};
 pub use workflow::{
     LoadedWorkflowTemplate, StepExecutionMode, TabWorkflow, WorkflowSource, WorkflowStep,
