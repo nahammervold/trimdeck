@@ -13,7 +13,7 @@ Trimdeck enforces one simple layout rule: **workspaces in the sidebar, tabs acro
 - **Drag-and-Drop & Inline Rename**: Reorder workspaces and tabs by dragging (including moving tabs between workspaces), and double-click any workspace or tab to rename it inline.
 - **Session & Coding-Agent Persistence**: Automatically saves workspaces, tabs, custom titles, and working directories to `session.json` (atomically written) and restores them on relaunch. If a tab is running an interactive coding agent (`agy`, `claude`, `codex`, or `gemini`), Trimdeck detects it and automatically resumes the session on reload.
 - **Agent & Terminal Notifications**: Streams raw PTY output through an OSC/BEL scanner (`OSC 7` CWD, `OSC 9` / `99` / `777` notifications, and `BEL`) to surface unread badges on inactive workspaces and tabs, with one-shortcut jump (`⌘⇧U`) to the latest alert and rate-limited native OS desktop notifications when unfocused.
-- **Live Git Context Badges**: Polls Git branch and dirty state (`main*`, detached `@hash`) in the background (with `--no-optional-locks`) and displays it in both the workspace sidebar and bottom status bar.
+- **Live Git Context, Quick Branch Copy & Inspector Modal (`⌘G`)**: Polls Git branch and dirty state (`main*`, detached `@hash`) in the background (with `--no-optional-locks`) and displays it in both the workspace sidebar and bottom status bar. Click the status-bar branch label to copy the branch name (or bare commit hash on detached `HEAD`), or press `⌘G` / click the graph button (`⑂`) to open the read-only **Git Inspector modal** with a focused multi-ref commit graph, base-branch switcher, and side-by-side diff viewer (`Branch vs Base`, `Working Tree`, and individual `Commit` diffs).
 - **Zsh Shell Integration**: Includes `scripts/shell-integration.zsh` for instant `OSC 7` working-directory updates and automatic `OSC 9` completion alerts for long-running commands.
 - **Per-Tab Workflow & Checklist Drawer (`⌘⇧L`)**: Collapsible right-hand rail per tab with checkable & runnable steps, Paste Only vs. Run Immediately modes (per-step or workflow default), `⌘⇧R` run-next-step, tab progress pills, inline step creation, and editable TOML configs (`workflows.toml` global + `.trimdeck/workflows.toml` per-repo overrides that auto-reload on save).
 - **Command Palette & Preferences (`⌘P` / `⌘,`)**: Fuzzy switcher for workspaces, tabs, workflow templates, and actions; live-updating `preferences.json` UI for color themes (`Obsidian`, `Nord`, `Tokyo Night`, `Catppuccin`, `Daylight`), font family/size, default shell override, `⌥+Click` shell cursor repositioning (matching macOS Terminal.app), `⌘+Click` URL opening, and busy-tab close confirmation.
@@ -33,6 +33,7 @@ Trimdeck enforces one simple layout rule: **workspaces in the sidebar, tabs acro
 | `⌘⇧[` / `⌘⇧]` | Previous / Next Tab |
 | `⌘⇧U` | Jump to latest unread notification |
 | `⌘B` | Toggle Workspace Sidebar |
+| `⌘G` | Toggle Git Inspector Modal |
 | `⌘⇧L` | Toggle Per-Tab Workflow Drawer |
 | `⌘⇧R` | Run / Paste Next Workflow Step |
 | `⌘P` / `⌘⇧P` | Open Fuzzy Command Palette |
@@ -51,6 +52,7 @@ Trimdeck enforces one simple layout rule: **workspaces in the sidebar, tabs acro
 - **Reorder & group**: Drag tabs to reorder them in the tab bar, or drag workspaces in the sidebar to reorder, group under a section header, or ungroup.
 - **Inline rename**: Double-click any workspace, workspace group header, or tab to rename it inline (`Enter` to confirm, `Esc` to cancel).
 - **Customize workspace badge**: Click a workspace's icon/color badge in the sidebar to pick a custom accent color and icon.
+- **Copy Git branch & inspect diffs**: Click `git: <branch>` in the bottom status bar to copy the branch name (or run **Copy Git Branch Name** from the Command Palette). Click the `⑂` icon next to it (or press `⌘G`) to open the Git Inspector, switch comparison modes (**Branch vs Base**, **Working Tree**, or click/arrow through commits), change the base branch from the header dropdown, and refresh on demand with `↻`.
 
 ---
 
@@ -99,7 +101,7 @@ open Trimdeck.app
 trimdeck
 ```
 
-On Linux, shortcuts use `Ctrl+Shift+*` (e.g. `Ctrl+Shift+T` new tab, `Ctrl+Shift+W` close tab, `Ctrl+Shift+C`/`V` copy/paste, `Ctrl+Shift+P` command palette, `Alt+1`–`Alt+9` switch workspace, and `Ctrl+Click` to open URLs).
+On Linux, shortcuts use `Ctrl+Shift+*` (e.g. `Ctrl+Shift+T` new tab, `Ctrl+Shift+W` close tab, `Ctrl+Shift+C`/`V` copy/paste, `Ctrl+Shift+G` Git Inspector, `Ctrl+Shift+P` command palette, `Alt+1`–`Alt+9` switch workspace, and `Ctrl+Click` to open URLs).
 
 ### Optional: Zsh Shell Integration
 
@@ -189,6 +191,8 @@ trimdeck/
     │   └── view.rs            # GPUI TerminalView (rendering, selection, scroll, mouse)
     ├── services/
     │   ├── context_monitor.rs # Background Git status inspection (--porcelain=v2)
+    │   ├── git_diff.rs        # Read-only unified-to-side-by-side Git diff parser
+    │   ├── git_graph.rs       # Focused multi-ref Git commit graph & lane layout
     │   ├── notifications.rs   # Native desktop notifications with per-tab throttling
     │   ├── persistence.rs     # Atomic JSON save/load for session.json
     │   ├── platform.rs        # OS-specific CWD lookup, busy-tab check, & agent resume
@@ -196,6 +200,7 @@ trimdeck/
     │   └── workflows.rs       # Global & repo workflows.toml loader, merger, and saver
     └── ui/
         ├── command_palette.rs # Fuzzy Command Palette modal (⌘P)
+        ├── git_modal.rs       # Read-only Git Inspector modal (graph + side-by-side diff)
         ├── main_window.rs     # Root window state, drag-and-drop, rename, event loop
         ├── preferences_modal.rs # Preferences modal (⌘,) & busy-tab close confirm dialog
         ├── sidebar.rs         # Workspace list, unread alerts, shortcut hints

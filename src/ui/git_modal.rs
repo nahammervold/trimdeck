@@ -49,6 +49,7 @@ pub struct GitModalState {
     pub diff_request_id: u64,
     pub workspace_dir: Option<PathBuf>,
     pub preferred_base: Option<String>,
+    pub base_menu_open: bool,
     pub graph: Option<GitGraphSnapshot>,
     pub graph_loading: bool,
     pub graph_error: Option<String>,
@@ -75,6 +76,7 @@ impl GitModalState {
             diff_request_id: 0,
             workspace_dir: None,
             preferred_base: None,
+            base_menu_open: false,
             graph: None,
             graph_loading: false,
             graph_error: None,
@@ -89,31 +91,97 @@ impl GitModalState {
 
     /// Opens the modal for `dir`, resetting view state and returning a new graph request ID.
     pub fn open_for(&mut self, dir: Option<PathBuf>) -> u64 {
+        if dir != self.workspace_dir {
+            self.preferred_base = None;
+        }
         self.open = true;
         self.workspace_dir = dir;
         self.graph = None;
         self.graph_error = None;
         self.diff_mode = GitDiffMode::BranchVsBase;
-        self.selected_commit_hash = None;
-        self.selected_file_idx = 0;
-        self.diffs.clear();
-        self.diff_error = None;
-        self.diff_loading = false;
-        self.diff_request_id = self.diff_request_id.wrapping_add(1);
+        self.reset_diff_state();
         self.begin_refresh()
     }
 
     /// Closes the modal and invalidates any in-flight background requests.
     pub fn close(&mut self) {
         self.open = false;
+        self.base_menu_open = false;
         self.graph_loading = false;
         self.diff_loading = false;
         self.request_id = self.request_id.wrapping_add(1);
         self.diff_request_id = self.diff_request_id.wrapping_add(1);
     }
 
+    /// Toggles the base-branch selector dropdown in the modal header.
+    pub fn toggle_base_menu(&mut self) {
+        if self.open {
+            self.base_menu_open = !self.base_menu_open;
+        }
+    }
+
+    /// Closes the base-branch selector dropdown if it is open.
+    pub fn close_base_menu(&mut self) {
+        self.base_menu_open = false;
+    }
+
+    /// Returns deduplicated local and `origin/*` base-branch candidates.
+    ///
+    /// Excludes empty labels, `"HEAD"`, `"origin"`, `"origin/HEAD"`, and the
+    /// current branch name when `HEAD` is not detached so the dropdown never
+    /// duplicates the active branch.
+    pub fn base_branch_candidates(&self) -> Vec<String> {
+        let Some(graph) = self.graph.as_ref() else {
+            return Vec::new();
+        };
+        let current = (!graph.is_detached).then_some(graph.current_branch.as_str());
+        let mut seen = std::collections::HashSet::with_capacity(graph.available_branches.len());
+        let mut candidates = Vec::new();
+        for branch in &graph.available_branches {
+            let trimmed = branch.trim();
+            if trimmed.is_empty()
+                || matches!(trimmed, "HEAD" | "origin" | "origin/HEAD")
+                || current == Some(trimmed)
+                || !seen.insert(trimmed)
+            {
+                continue;
+            }
+            candidates.push(trimmed.to_string());
+        }
+        candidates
+    }
+
+    /// Selects a new base branch, resets commit selection, invalidates stale diffs,
+    /// and returns a fresh graph refresh request ID.
+    pub fn set_preferred_base(&mut self, base: String) -> Option<u64> {
+        if !self.open {
+            return None;
+        }
+        let trimmed = base.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        self.preferred_base = Some(trimmed.to_string());
+        if matches!(self.diff_mode, GitDiffMode::Commit(_)) {
+            self.diff_mode = GitDiffMode::BranchVsBase;
+        }
+        self.reset_diff_state();
+        Some(self.begin_refresh())
+    }
+
+    fn reset_diff_state(&mut self) {
+        self.base_menu_open = false;
+        self.selected_commit_hash = None;
+        self.selected_file_idx = 0;
+        self.diffs.clear();
+        self.diff_error = None;
+        self.diff_loading = false;
+        self.diff_request_id = self.diff_request_id.wrapping_add(1);
+    }
+
     /// Marks the graph as loading and returns a new monotonic request ID.
     pub fn begin_refresh(&mut self) -> u64 {
+        self.base_menu_open = false;
         self.request_id = self.request_id.wrapping_add(1);
         self.graph_loading = true;
         self.graph_error = None;
@@ -153,6 +221,7 @@ impl GitModalState {
         if !self.open {
             return None;
         }
+        self.base_menu_open = false;
         self.diff_mode = GitDiffMode::Commit(hash.clone());
         self.selected_commit_hash = Some(hash.clone());
         Some(self.begin_diff(GitDiffSource::Commit { hash }))
@@ -183,6 +252,7 @@ impl GitModalState {
         if !self.open {
             return None;
         }
+        self.base_menu_open = false;
         self.diff_mode = GitDiffMode::BranchVsBase;
         self.selected_commit_hash = None;
         let base = self.graph.as_ref()?.base_branch.clone()?;
@@ -194,6 +264,7 @@ impl GitModalState {
         if !self.open {
             return None;
         }
+        self.base_menu_open = false;
         self.diff_mode = GitDiffMode::WorkingTree;
         self.selected_commit_hash = None;
         Some(self.begin_diff(GitDiffSource::WorkingTree))
@@ -312,6 +383,7 @@ pub fn render_git_modal(
         .graph
         .as_ref()
         .and_then(|g| g.base_branch.clone());
+    let base_candidates = state.base_branch_candidates();
     let vs_base = state.graph.as_ref().and_then(|g| g.vs_base);
     let vs_origin = state.graph.as_ref().and_then(|g| g.vs_origin);
 
@@ -345,6 +417,7 @@ pub fn render_git_modal(
         .child(
             div()
                 .id("git-modal-card")
+                .relative()
                 .flex()
                 .flex_col()
                 .w(px(1080.0))
@@ -358,14 +431,22 @@ pub fn render_git_modal(
                 .shadow_lg()
                 .overflow_hidden()
                 .track_focus(&app.git_modal_focus)
-                .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                    cx.stop_propagation();
-                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        if this.git_modal.base_menu_open {
+                            this.git_modal.close_base_menu();
+                            cx.notify();
+                        }
+                    }),
+                )
                 .on_key_down(cx.listener(TrimdeckWindow::handle_git_modal_key_down))
                 .child(render_header(
                     state,
                     &branch_label,
                     base_branch.as_deref(),
+                    &base_candidates,
                     vs_base,
                     vs_origin,
                     copied,
@@ -380,7 +461,14 @@ pub fn render_git_modal(
                         .w_full()
                         .child(render_graph_pane(state, graph_rail_width, cx))
                         .child(render_diff_pane(state, &resolved_mono_font(&app.preferences), cx)),
-                ),
+                )
+                .when(state.base_menu_open && !base_candidates.is_empty(), |el| {
+                    el.child(render_base_branch_menu(
+                        &base_candidates,
+                        base_branch.as_deref(),
+                        cx,
+                    ))
+                }),
         )
 }
 
@@ -388,6 +476,7 @@ fn render_header(
     state: &GitModalState,
     branch_label: &str,
     base_branch: Option<&str>,
+    base_candidates: &[String],
     vs_base: Option<(usize, usize)>,
     vs_origin: Option<(usize, usize)>,
     copied: bool,
@@ -457,9 +546,58 @@ fn render_header(
                             .child(if copied { "Copied!" } else { "Copy" }),
                     )
                 })
-                .when_some(vs_base.zip(base_branch), |el, ((ahead, behind), base)| {
-                    el.child(summary_pill(format!("vs {base}: +{ahead} -{behind}")))
-                })
+                .when(
+                    state.graph.is_some() && !base_candidates.is_empty(),
+                    |el| {
+                        let base_label = base_branch.unwrap_or("select base");
+                        let trigger_label = match vs_base {
+                            Some((ahead, behind)) => format!("base: {base_label} +{ahead} -{behind} ▾"),
+                            None => format!("base: {base_label} ▾"),
+                        };
+                        el.child(
+                            div()
+                                .id("git-base-switcher")
+                                .px(px(6.0))
+                                .py(px(2.0))
+                                .rounded(px(4.0))
+                                .bg(if state.base_menu_open {
+                                    Theme::surface_active()
+                                } else {
+                                    Theme::chrome_bg()
+                                })
+                                .border_1()
+                                .border_color(if state.base_menu_open {
+                                    Theme::accent()
+                                } else {
+                                    Theme::border()
+                                })
+                                .text_xs()
+                                .text_color(if state.base_menu_open {
+                                    Theme::text_primary()
+                                } else {
+                                    Theme::text_secondary()
+                                })
+                                .cursor_pointer()
+                                .hover(|s| s.bg(Theme::surface_hover()).text_color(Theme::text_primary()))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.toggle_git_base_menu(cx);
+                                    }),
+                                )
+                                .child(trigger_label),
+                        )
+                    },
+                )
+                .when(
+                    state.graph.is_some() && base_candidates.is_empty(),
+                    |el| {
+                        el.when_some(vs_base.zip(base_branch), |el, ((ahead, behind), base)| {
+                            el.child(summary_pill(format!("vs {base}: +{ahead} -{behind}")))
+                        })
+                    },
+                )
                 .when_some(vs_origin, |el, (ahead, behind)| {
                     el.child(summary_pill(format!("origin: ↑{ahead} ↓{behind}")))
                 }),
@@ -527,6 +665,61 @@ fn render_header(
                         .child("×"),
                 ),
         )
+}
+
+fn render_base_branch_menu(
+    candidates: &[String],
+    active_base: Option<&str>,
+    cx: &mut Context<TrimdeckWindow>,
+) -> impl IntoElement {
+    div()
+        .id("git-base-dropdown")
+        .absolute()
+        .top(px(42.0))
+        .left(px(180.0))
+        .w(px(240.0))
+        .max_h(px(260.0))
+        .overflow_y_scroll()
+        .rounded(px(6.0))
+        .bg(Theme::chrome_bg())
+        .border_1()
+        .border_color(Theme::border())
+        .shadow_lg()
+        .py(px(4.0))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+            cx.stop_propagation();
+        })
+        .children(candidates.iter().enumerate().map(|(idx, branch)| {
+            let branch_name = branch.clone();
+            let is_active = active_base == Some(branch.as_str());
+            div()
+                .id(("git-base-option", idx))
+                .flex()
+                .items_center()
+                .justify_between()
+                .px(px(10.0))
+                .py(px(5.0))
+                .text_xs()
+                .cursor_pointer()
+                .when(is_active, |el| {
+                    el.bg(Theme::surface_active())
+                        .text_color(Theme::accent())
+                        .font_weight(FontWeight::MEDIUM)
+                })
+                .when(!is_active, |el| {
+                    el.text_color(Theme::text_secondary())
+                        .hover(|s| s.bg(Theme::surface_hover()).text_color(Theme::text_primary()))
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.select_git_base_branch(branch_name.clone(), cx);
+                    }),
+                )
+                .child(div().truncate().child(branch.clone()))
+                .when(is_active, |el| el.child("✓"))
+        }))
 }
 
 fn summary_pill(text: String) -> impl IntoElement {
@@ -604,7 +797,12 @@ fn render_graph_pane(
                 })
                 .when(!state.graph_loading && state.graph_error.is_some(), |el| {
                     let msg = state.graph_error.clone().unwrap_or_default();
-                    el.child(pane_message(&msg))
+                    let is_not_repo = msg.to_ascii_lowercase().contains("not a git repository");
+                    el.child(alert_banner(&msg)).when(is_not_repo, |el| {
+                        el.child(pane_message(
+                            "Switch to a workspace tab inside a Git repository and click ↻.",
+                        ))
+                    })
                 })
                 .when(!state.graph_loading && state.graph_error.is_none(), |el| {
                     let nodes = state
@@ -613,7 +811,7 @@ fn render_graph_pane(
                         .map(|g| g.nodes.as_slice())
                         .unwrap_or(&[]);
                     if nodes.is_empty() {
-                        el.child(pane_message("No commits found in this repository."))
+                        el.child(pane_message("No commits found yet (unborn repository)."))
                     } else {
                         let mut rows = Vec::with_capacity(nodes.len());
                         for (idx, node) in nodes.iter().enumerate() {
@@ -820,10 +1018,15 @@ fn render_diff_pane(
                 })
                 .when(!state.diff_loading && state.diff_error.is_some(), |el| {
                     let msg = state.diff_error.clone().unwrap_or_default();
-                    el.child(pane_message(&msg))
+                    el.child(alert_banner(&msg))
                 })
                 .when(!state.diff_loading && state.diff_error.is_none(), |el| {
                     match selected {
+                        None if state.graph.is_none() && state.graph_error.is_some() => el.child(
+                            pane_message(
+                                "Open a tab inside a Git repository to inspect commits and diffs.",
+                            ),
+                        ),
                         None => el.child(pane_message("No changes to display.")),
                         Some(file) => el.child(render_file_diff(file, mono_font)),
                     }
@@ -838,10 +1041,10 @@ fn render_file_diff(file: &FileDiff, mono_font: &str) -> impl IntoElement {
         .flex_col()
         .w_full()
         .when(file.is_binary, |el| {
-            el.child(banner("Binary file — side-by-side preview unavailable."))
+            el.child(alert_banner("Binary file — side-by-side preview unavailable."))
         })
         .when(file.truncated, |el| {
-            el.child(banner("Diff truncated to keep the editor responsive."))
+            el.child(alert_banner("Diff truncated to keep the editor responsive."))
         })
         .when(!file.is_binary, |el| {
             el.children(file.rows.iter().map(|row| render_diff_row(row, &mono_font)))
@@ -912,7 +1115,7 @@ fn diff_cell(line_no: Option<usize>, text: &str, bg: Hsla) -> impl IntoElement {
         )
 }
 
-fn banner(text: &'static str) -> impl IntoElement {
+fn alert_banner(text: &str) -> impl IntoElement {
     div()
         .w_full()
         .px(px(12.0))
@@ -922,7 +1125,7 @@ fn banner(text: &'static str) -> impl IntoElement {
         .border_color(Theme::border())
         .text_xs()
         .text_color(Theme::alert())
-        .child(text)
+        .child(text.to_string())
 }
 
 fn pane_message(text: &str) -> impl IntoElement {
@@ -1183,5 +1386,130 @@ mod tests {
         state.apply_graph_result(req, Ok(sample_snapshot(Some("main"), vec![])));
         assert_eq!(state.step_commit(1), None);
         assert_eq!(state.step_commit(-1), None);
+    }
+
+    #[test]
+    fn base_branch_candidates_deduplicate_and_exclude_current_head() {
+        let mut state = GitModalState::new();
+        assert!(state.base_branch_candidates().is_empty());
+
+        let req = state.open_for(Some(PathBuf::from("/repo")));
+        let mut snap = sample_snapshot(Some("main"), vec![]);
+        snap.current_branch = "feat/modal".to_string();
+        snap.available_branches = vec![
+            "main".to_string(),
+            "feat/modal".to_string(),
+            "main".to_string(),
+            "HEAD".to_string(),
+            "origin".to_string(),
+            "origin/HEAD".to_string(),
+            "origin/main".to_string(),
+            "origin/feat/modal".to_string(),
+            "release/1.0".to_string(),
+            "".to_string(),
+        ];
+        state.apply_graph_result(req, Ok(snap));
+
+        assert_eq!(
+            state.base_branch_candidates(),
+            vec![
+                "main".to_string(),
+                "origin/main".to_string(),
+                "origin/feat/modal".to_string(),
+                "release/1.0".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn base_branch_candidates_keep_all_branches_when_head_is_detached() {
+        let mut state = GitModalState::new();
+        let req = state.open_for(Some(PathBuf::from("/repo")));
+        let mut snap = sample_snapshot(Some("main"), vec![]);
+        snap.current_branch = "@9f8e7d6".to_string();
+        snap.is_detached = true;
+        snap.available_branches = vec![
+            "main".to_string(),
+            "origin/main".to_string(),
+            "develop".to_string(),
+        ];
+        state.apply_graph_result(req, Ok(snap));
+
+        assert_eq!(
+            state.base_branch_candidates(),
+            vec![
+                "main".to_string(),
+                "origin/main".to_string(),
+                "develop".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn set_preferred_base_resets_commit_and_triggers_reload() {
+        let mut state = GitModalState::new();
+        let req1 = state.open_for(Some(PathBuf::from("/repo")));
+        state.apply_graph_result(
+            req1,
+            Ok(sample_snapshot(
+                Some("main"),
+                vec![sample_commit("aaa1111", "top", &["HEAD"])],
+            )),
+        );
+        let (stale_diff, _) = state.select_commit("aaa1111".to_string()).unwrap();
+        state.toggle_base_menu();
+        assert!(state.base_menu_open);
+
+        let req2 = state
+            .set_preferred_base("origin/main".to_string())
+            .expect("should return a reload request ID");
+        assert!(req2 > req1);
+        assert_eq!(state.preferred_base.as_deref(), Some("origin/main"));
+        assert!(!state.base_menu_open);
+        assert!(state.graph_loading);
+        assert!(state.selected_commit_hash.is_none());
+        assert_eq!(state.diff_mode, GitDiffMode::BranchVsBase);
+        assert!(!state.apply_diff_result(stale_diff, Ok(vec![sample_file_diff("stale.rs")])));
+
+        // Empty base is rejected cleanly.
+        assert_eq!(state.set_preferred_base("   ".to_string()), None);
+
+        // Switching to a different workspace clears the previous repo's preferred base.
+        let _ = state.open_for(Some(PathBuf::from("/other-repo")));
+        assert_eq!(state.preferred_base, None);
+        assert!(!state.base_menu_open);
+    }
+
+    #[test]
+    fn state_transitions_dismiss_open_base_menu() {
+        let mut state = GitModalState::new();
+        let req = state.open_for(Some(PathBuf::from("/repo")));
+        state.apply_graph_result(
+            req,
+            Ok(sample_snapshot(
+                Some("main"),
+                vec![sample_commit("aaa1111", "top", &["HEAD"])],
+            )),
+        );
+
+        state.toggle_base_menu();
+        assert!(state.base_menu_open);
+        let _ = state.begin_refresh();
+        assert!(!state.base_menu_open);
+
+        state.toggle_base_menu();
+        assert!(state.base_menu_open);
+        let _ = state.set_diff_mode_working_tree();
+        assert!(!state.base_menu_open);
+
+        state.toggle_base_menu();
+        assert!(state.base_menu_open);
+        let _ = state.set_diff_mode_branch_vs_base();
+        assert!(!state.base_menu_open);
+
+        state.toggle_base_menu();
+        assert!(state.base_menu_open);
+        let _ = state.select_commit("aaa1111".to_string());
+        assert!(!state.base_menu_open);
     }
 }
