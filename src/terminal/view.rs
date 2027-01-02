@@ -659,7 +659,7 @@ fn make_text_run(
     }
 }
 
-fn default_mono_font() -> &'static str {
+pub(crate) fn default_mono_font() -> &'static str {
     #[cfg(target_os = "macos")]
     {
         "Menlo"

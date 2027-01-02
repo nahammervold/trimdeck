@@ -26,11 +26,13 @@ use crate::actions::{
     ToggleWorkflowDrawer,
 };
 use crate::models::{
-    GitStatus, LoadedWorkflowTemplate, StepExecutionMode, TabId, TabMetadata, TabWorkflow,
-    WorkflowStep, WorkflowStepId, Workspace, WorkspaceColor, WorkspaceGroup, WorkspaceGroupId,
-    WorkspaceIcon, WorkspaceId,
+    GitDiffSource, GitStatus, LoadedWorkflowTemplate, StepExecutionMode, TabId, TabMetadata,
+    TabWorkflow, WorkflowStep, WorkflowStepId, Workspace, WorkspaceColor, WorkspaceGroup,
+    WorkspaceGroupId, WorkspaceIcon, WorkspaceId,
 };
 use crate::services::context_monitor;
+use crate::services::git_diff;
+use crate::services::git_graph;
 use crate::services::notifications::{self, NotificationThrottler};
 use crate::services::persistence::{
     self, SavedSession, SavedTab, SavedWorkspace, SavedWorkspaceGroup,
@@ -42,6 +44,7 @@ use crate::terminal::session::default_shell_name;
 use crate::terminal::{TerminalEvent, TerminalSession, TerminalView};
 use crate::theme::{Theme, ThemePreset};
 use crate::ui::command_palette::{PaletteAction, build_palette_items, render_command_palette};
+use crate::ui::git_modal::{GitModalState, render_git_modal};
 use crate::ui::preferences_modal::{
     PendingCloseTab, PreferencesField, render_close_confirm_modal, render_preferences_modal,
 };
@@ -153,6 +156,10 @@ pub struct TrimdeckWindow {
     pub preferences_field: Option<PreferencesField>,
     pub preferences_focus: FocusHandle,
     pending_preferences_focus: bool,
+    pub git_modal: GitModalState,
+    pub git_modal_focus: FocusHandle,
+    pending_git_modal_focus: bool,
+    pending_terminal_focus: bool,
     pub pending_close_tab: Option<PendingCloseTab>,
     pub confirm_focus: FocusHandle,
     pending_confirm_focus: bool,
@@ -209,6 +216,10 @@ impl TrimdeckWindow {
             preferences_field: None,
             preferences_focus: cx.focus_handle(),
             pending_preferences_focus: false,
+            git_modal: GitModalState::new(),
+            git_modal_focus: cx.focus_handle(),
+            pending_git_modal_focus: false,
+            pending_terminal_focus: false,
             pending_close_tab: None,
             confirm_focus: cx.focus_handle(),
             pending_confirm_focus: false,
@@ -1441,6 +1452,7 @@ impl TrimdeckWindow {
         }
         self.commit_rename(window, cx);
         self.preferences_open = false;
+        self.git_modal.close();
         self.pending_close_tab = None;
         self.reload_workflow_configs(cx);
         self.palette_open = true;
@@ -1540,7 +1552,30 @@ impl TrimdeckWindow {
         }) else {
             return;
         };
+        self.copy_git_value_with_feedback(ws_id, value, cx);
+    }
 
+    /// Copies the branch shown in the Git Inspector modal header, falling back to the loaded graph.
+    pub fn copy_git_modal_branch(&mut self, cx: &mut Context<Self>) {
+        let Some(ws_id) = self.active_workspace else {
+            return;
+        };
+        let value = self
+            .workspace_git
+            .get(&ws_id)
+            .map(GitStatus::copy_value)
+            .or_else(|| self.git_modal.active_copy_value());
+        if let Some(value) = value {
+            self.copy_git_value_with_feedback(ws_id, value, cx);
+        }
+    }
+
+    fn copy_git_value_with_feedback(
+        &mut self,
+        ws_id: WorkspaceId,
+        value: String,
+        cx: &mut Context<Self>,
+    ) {
         cx.write_to_clipboard(ClipboardItem::new_string(value));
         let deadline = Instant::now() + GIT_COPY_FEEDBACK_DURATION;
         self.git_copy_feedback_until = Some((ws_id, deadline));
@@ -1560,11 +1595,175 @@ impl TrimdeckWindow {
         .detach();
     }
 
-    /// Toggles the Git Inspector modal (stubbed as a no-op in PR 1; wired up in PR 3).
-    pub fn toggle_git_modal(&mut self, _cx: &mut Context<Self>) {
-        // Intentionally a no-op until PR 3 adds the Git Inspector modal.
-        // Avoids writing to `workflow_status_notice`, which is hidden when the
-        // workflow drawer is closed.
+    /// Returns the active workspace's current working directory, if known.
+    fn active_workspace_dir(&self) -> Option<PathBuf> {
+        self.current_workspace()
+            .and_then(|ws| ws.active_tab)
+            .and_then(|tid| self.tab_meta.get(&tid))
+            .and_then(|m| m.cwd.clone())
+    }
+
+    /// Opens or closes the read-only Git Inspector modal for the active workspace.
+    pub fn toggle_git_modal(&mut self, cx: &mut Context<Self>) {
+        if self.git_modal.open {
+            self.git_modal.close();
+            self.pending_terminal_focus = true;
+            cx.notify();
+            return;
+        }
+        self.palette_open = false;
+        self.preferences_open = false;
+        self.pending_close_tab = None;
+        let dir = self.active_workspace_dir();
+        let req_id = self.git_modal.open_for(dir.clone());
+        self.pending_git_modal_focus = true;
+        self.spawn_git_graph_load(req_id, dir, self.git_modal.preferred_base.clone(), cx);
+        cx.notify();
+    }
+
+    /// Closes the Git Inspector modal and returns keyboard focus to the active terminal.
+    pub fn close_git_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.git_modal.open {
+            self.git_modal.close();
+            if let Some(tab_id) = self.active_tab_id() {
+                self.focus_tab(tab_id, window, cx);
+            }
+            cx.notify();
+        }
+    }
+
+    /// Manually refreshes the Git Inspector graph and active diff from disk.
+    pub fn refresh_git_modal(&mut self, cx: &mut Context<Self>) {
+        if !self.git_modal.open {
+            return;
+        }
+        let dir = self.active_workspace_dir();
+        let req_id = if dir != self.git_modal.workspace_dir {
+            self.git_modal.open_for(dir.clone())
+        } else {
+            self.git_modal.begin_refresh()
+        };
+        self.spawn_git_graph_load(req_id, dir, self.git_modal.preferred_base.clone(), cx);
+        cx.notify();
+    }
+
+    /// Switches the Git Inspector diff viewer to a specific commit.
+    pub fn select_git_commit(&mut self, hash: String, cx: &mut Context<Self>) {
+        let req = self.git_modal.select_commit(hash);
+        self.dispatch_git_diff(req, cx);
+        cx.notify();
+    }
+
+    /// Switches the Git Inspector diff viewer to Branch vs Base mode.
+    pub fn switch_git_diff_mode_branch_vs_base(&mut self, cx: &mut Context<Self>) {
+        let req = self.git_modal.set_diff_mode_branch_vs_base();
+        self.dispatch_git_diff(req, cx);
+        cx.notify();
+    }
+
+    /// Switches the Git Inspector diff viewer to Working Tree mode.
+    pub fn switch_git_diff_mode_working_tree(&mut self, cx: &mut Context<Self>) {
+        let req = self.git_modal.set_diff_mode_working_tree();
+        self.dispatch_git_diff(req, cx);
+        cx.notify();
+    }
+
+    /// Selects a changed file tab in the Git Inspector side-by-side diff viewer.
+    pub fn select_git_diff_file(&mut self, idx: usize, cx: &mut Context<Self>) {
+        self.git_modal.select_file(idx);
+        cx.notify();
+    }
+
+    /// Handles `Escape` and `↑`/`↓` commit navigation inside the Git Inspector modal.
+    pub fn handle_git_modal_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.git_modal.open {
+            return;
+        }
+        cx.stop_propagation();
+
+        match event.keystroke.key.as_str() {
+            "escape" => self.close_git_modal(window, cx),
+            "down" => {
+                let req = self.git_modal.step_commit(1);
+                self.dispatch_git_diff(req, cx);
+                cx.notify();
+            }
+            "up" => {
+                let req = self.git_modal.step_commit(-1);
+                self.dispatch_git_diff(req, cx);
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    fn dispatch_git_diff(&self, req: Option<(u64, GitDiffSource)>, cx: &mut Context<Self>) {
+        if let Some((diff_req_id, source)) = req
+            && let Some(dir) = self.git_modal.workspace_dir.clone()
+        {
+            self.spawn_git_diff_load(diff_req_id, dir, source, cx);
+        }
+    }
+
+    fn spawn_git_graph_load(
+        &self,
+        req_id: u64,
+        dir: Option<PathBuf>,
+        preferred_base: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |weak_self, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let Some(dir) = dir else {
+                        return Err("No active directory for this workspace.".to_string());
+                    };
+                    git_graph::inspect_git_graph(&dir, preferred_base.as_deref())
+                })
+                .await;
+
+            let _ = weak_self.update(cx, |this, cx| {
+                if !this.git_modal.apply_graph_result(req_id, result) {
+                    return;
+                }
+                if let Some(dir) = this.git_modal.workspace_dir.clone()
+                    && let Some(source) = this.git_modal.current_diff_source()
+                {
+                    let (diff_req_id, source) = this.git_modal.begin_diff(source);
+                    this.spawn_git_diff_load(diff_req_id, dir, source, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn spawn_git_diff_load(
+        &self,
+        diff_req_id: u64,
+        dir: PathBuf,
+        source: GitDiffSource,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |weak_self, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { git_diff::inspect_git_diff(&dir, &source) })
+                .await;
+
+            let _ = weak_self.update(cx, |this, cx| {
+                if this.git_modal.apply_diff_result(diff_req_id, result) {
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Handles typing, arrow navigation, Enter, and Escape inside the Command Palette.
@@ -1671,6 +1870,7 @@ impl TrimdeckWindow {
         }
         self.commit_rename(window, cx);
         self.palette_open = false;
+        self.git_modal.close();
         self.pending_close_tab = None;
         self.preferences_open = true;
         self.preferences_field = None;
@@ -2533,6 +2733,16 @@ impl Render for TrimdeckWindow {
             self.pending_preferences_focus = false;
             window.focus(&self.preferences_focus, cx);
         }
+        if self.pending_git_modal_focus {
+            self.pending_git_modal_focus = false;
+            window.focus(&self.git_modal_focus, cx);
+        }
+        if self.pending_terminal_focus {
+            self.pending_terminal_focus = false;
+            if let Some(tab_id) = self.active_tab_id() {
+                self.focus_tab(tab_id, window, cx);
+            }
+        }
         if self.pending_confirm_focus {
             self.pending_confirm_focus = false;
             window.focus(&self.confirm_focus, cx);
@@ -2669,6 +2879,9 @@ impl Render for TrimdeckWindow {
             })
             .when(self.preferences_open, |el| {
                 el.child(render_preferences_modal(self, cx))
+            })
+            .when(self.git_modal.open, |el| {
+                el.child(render_git_modal(self, cx))
             })
             .when_some(self.pending_close_tab.clone(), |el, pending| {
                 el.child(render_close_confirm_modal(&pending, self, cx))

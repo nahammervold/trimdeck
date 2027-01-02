@@ -1,6 +1,7 @@
 //! GPUI views composing Trimdeck's workspace-and-tab interface.
 
 pub mod command_palette;
+pub mod git_modal;
 pub mod main_window;
 pub mod preferences_modal;
 pub mod sidebar;
