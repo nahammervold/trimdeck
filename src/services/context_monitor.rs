@@ -157,4 +157,31 @@ mod tests {
         assert_eq!(parse_git_status_output("# branch.oid 1234567\n"), None);
         assert_eq!(parse_git_status_output("# branch.head \n"), None);
     }
+
+    #[test]
+    fn copy_value_returns_branch_or_bare_detached_hash() {
+        let normal = GitStatus {
+            branch: "feat/git-graph".to_string(),
+            dirty: true,
+        };
+        assert_eq!(normal.copy_value(), "feat/git-graph");
+
+        let detached = GitStatus {
+            branch: "@9f8e7d6".to_string(),
+            dirty: false,
+        };
+        assert_eq!(detached.copy_value(), "9f8e7d6");
+
+        let unborn_detached = GitStatus {
+            branch: "HEAD".to_string(),
+            dirty: false,
+        };
+        assert_eq!(unborn_detached.copy_value(), "HEAD");
+
+        let bare_at = GitStatus {
+            branch: "@".to_string(),
+            dirty: false,
+        };
+        assert_eq!(bare_at.copy_value(), "HEAD");
+    }
 }

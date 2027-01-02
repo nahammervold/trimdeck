@@ -14,15 +14,16 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, Styled, Window, div, px,
+    AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, Styled, Window, div, px,
 };
 
 use crate::actions::{
-    CloseTab, JumpToUnread, NewTab, NewWorkspace, NextTab, NextWorkspace, PrevTab, PrevWorkspace,
-    Quit, RunNextWorkflowStep, SwitchWorkspace1, SwitchWorkspace2, SwitchWorkspace3,
+    CloseTab, CopyGitBranch, JumpToUnread, NewTab, NewWorkspace, NextTab, NextWorkspace, PrevTab,
+    PrevWorkspace, Quit, RunNextWorkflowStep, SwitchWorkspace1, SwitchWorkspace2, SwitchWorkspace3,
     SwitchWorkspace4, SwitchWorkspace5, SwitchWorkspace6, SwitchWorkspace7, SwitchWorkspace8,
-    SwitchWorkspace9, ToggleCommandPalette, TogglePreferences, ToggleSidebar, ToggleWorkflowDrawer,
+    SwitchWorkspace9, ToggleCommandPalette, ToggleGitModal, TogglePreferences, ToggleSidebar,
+    ToggleWorkflowDrawer,
 };
 use crate::models::{
     GitStatus, LoadedWorkflowTemplate, StepExecutionMode, TabId, TabMetadata, TabWorkflow,
@@ -120,6 +121,7 @@ pub struct TrimdeckWindow {
     pub active_workspace: Option<WorkspaceId>,
     pub identity_picker_workspace: Option<WorkspaceId>,
     pub workspace_git: HashMap<WorkspaceId, GitStatus>,
+    git_copy_feedback_until: Option<(WorkspaceId, Instant)>,
     pub tab_meta: HashMap<TabId, TabMetadata>,
     pub tab_sessions: HashMap<TabId, Arc<TerminalSession>>,
     pub tab_views: HashMap<TabId, Entity<TerminalView>>,
@@ -175,6 +177,7 @@ impl TrimdeckWindow {
             active_workspace: None,
             identity_picker_workspace: None,
             workspace_git: HashMap::new(),
+            git_copy_feedback_until: None,
             tab_meta: HashMap::new(),
             tab_sessions: HashMap::new(),
             tab_views: HashMap::new(),
@@ -1511,8 +1514,57 @@ impl TrimdeckWindow {
                 }
             }
             PaletteAction::OpenPreferences => self.toggle_preferences(window, cx),
+            PaletteAction::CopyGitBranch => self.copy_active_git_branch(cx),
+            PaletteAction::ToggleGitModal => self.toggle_git_modal(cx),
         }
         cx.notify();
+    }
+
+    /// Returns whether the transient `"Copied!"` feedback for the active workspace's Git branch pill is active.
+    pub fn is_git_copy_feedback_active(&self) -> bool {
+        is_git_copy_feedback_active_for(
+            self.git_copy_feedback_until,
+            self.active_workspace,
+            Instant::now(),
+        )
+    }
+
+    /// Copies the active workspace's Git branch (or bare detached commit hash) to the clipboard.
+    ///
+    /// No-ops gracefully if the active workspace is not inside a Git repository.
+    pub fn copy_active_git_branch(&mut self, cx: &mut Context<Self>) {
+        let Some((ws_id, value)) = self.active_workspace.and_then(|id| {
+            self.workspace_git
+                .get(&id)
+                .map(|status| (id, status.copy_value()))
+        }) else {
+            return;
+        };
+
+        cx.write_to_clipboard(ClipboardItem::new_string(value));
+        let deadline = Instant::now() + GIT_COPY_FEEDBACK_DURATION;
+        self.git_copy_feedback_until = Some((ws_id, deadline));
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(GIT_COPY_FEEDBACK_DURATION)
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.git_copy_feedback_until == Some((ws_id, deadline)) {
+                    this.git_copy_feedback_until = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Toggles the Git Inspector modal (stubbed as a no-op in PR 1; wired up in PR 3).
+    pub fn toggle_git_modal(&mut self, _cx: &mut Context<Self>) {
+        // Intentionally a no-op until PR 3 adds the Git Inspector modal.
+        // Avoids writing to `workflow_status_notice`, which is hidden when the
+        // workflow drawer is closed.
     }
 
     /// Handles typing, arrow navigation, Enter, and Escape inside the Command Palette.
@@ -2570,6 +2622,12 @@ impl Render for TrimdeckWindow {
             .on_action(cx.listener(|this, _: &TogglePreferences, window, cx| {
                 this.toggle_preferences(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &CopyGitBranch, _window, cx| {
+                this.copy_active_git_branch(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleGitModal, _window, cx| {
+                this.toggle_git_modal(cx);
+            }))
             .on_action(cx.listener(|this, _: &Quit, _window, cx| {
                 this.refresh_all_cwds_sync();
                 this.persist_session();
@@ -2604,7 +2662,7 @@ impl Render for TrimdeckWindow {
                                 el.child(render_workflow_drawer(self, cx))
                             }),
                     )
-                    .child(render_status_bar(self)),
+                    .child(render_status_bar(self, cx)),
             )
             .when(self.palette_open, |el| {
                 el.child(render_command_palette(self, cx))
@@ -2615,5 +2673,35 @@ impl Render for TrimdeckWindow {
             .when_some(self.pending_close_tab.clone(), |el, pending| {
                 el.child(render_close_confirm_modal(&pending, self, cx))
             })
+    }
+}
+
+const GIT_COPY_FEEDBACK_DURATION: Duration = Duration::from_millis(1500);
+
+fn is_git_copy_feedback_active_for(
+    feedback: Option<(WorkspaceId, Instant)>,
+    active_workspace: Option<WorkspaceId>,
+    now: Instant,
+) -> bool {
+    feedback.is_some_and(|(ws_id, until)| active_workspace == Some(ws_id) && now < until)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn git_copy_feedback_is_scoped_to_workspace_and_deadline() {
+        let ws_a = WorkspaceId(uuid::Uuid::new_v4());
+        let ws_b = WorkspaceId(uuid::Uuid::new_v4());
+        let now = Instant::now();
+        let until = now + GIT_COPY_FEEDBACK_DURATION;
+        let feedback = Some((ws_a, until));
+
+        assert!(is_git_copy_feedback_active_for(feedback, Some(ws_a), now));
+        assert!(!is_git_copy_feedback_active_for(feedback, Some(ws_b), now));
+        assert!(!is_git_copy_feedback_active_for(feedback, None, now));
+        assert!(!is_git_copy_feedback_active_for(feedback, Some(ws_a), until));
+        assert!(!is_git_copy_feedback_active_for(None, Some(ws_a), now));
     }
 }

@@ -31,6 +31,8 @@ actions!(
         RunNextWorkflowStep,
         ToggleCommandPalette,
         TogglePreferences,
+        CopyGitBranch,
+        ToggleGitModal,
         CopySelection,
         PasteClipboard,
         ClearScrollback,
@@ -82,6 +84,11 @@ pub mod shortcuts {
     pub const PREFERENCES: &str = "⌘,";
     #[cfg(not(target_os = "macos"))]
     pub const PREFERENCES: &str = "Ctrl+Shift+,";
+
+    #[cfg(target_os = "macos")]
+    pub const GIT_GRAPH: &str = "⌘G";
+    #[cfg(not(target_os = "macos"))]
+    pub const GIT_GRAPH: &str = "Ctrl+Shift+G";
 
     #[cfg(target_os = "macos")]
     pub const CLEAR_SCROLLBACK: &str = "⌘K";
@@ -139,6 +146,7 @@ pub fn register_keybindings(cx: &mut App) {
         KeyBinding::new("cmd-p", ToggleCommandPalette, None),
         KeyBinding::new("cmd-shift-p", ToggleCommandPalette, None),
         KeyBinding::new("cmd-,", TogglePreferences, None),
+        KeyBinding::new("cmd-g", ToggleGitModal, None),
         KeyBinding::new("cmd-c", CopySelection, None),
         KeyBinding::new("cmd-v", PasteClipboard, None),
         KeyBinding::new("cmd-k", ClearScrollback, None),
@@ -171,6 +179,7 @@ pub fn register_keybindings(cx: &mut App) {
         KeyBinding::new("ctrl-shift-r", RunNextWorkflowStep, None),
         KeyBinding::new("ctrl-shift-p", ToggleCommandPalette, None),
         KeyBinding::new("ctrl-shift-,", TogglePreferences, None),
+        KeyBinding::new("ctrl-shift-g", ToggleGitModal, None),
         KeyBinding::new("ctrl-shift-c", CopySelection, None),
         KeyBinding::new("ctrl-shift-v", PasteClipboard, None),
         KeyBinding::new("ctrl-shift-k", ClearScrollback, None),

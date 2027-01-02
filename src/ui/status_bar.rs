@@ -1,14 +1,17 @@
 //! Minimal bottom status bar displaying active CWD, grid size, and shortcut hints.
 
 use gpui::prelude::FluentBuilder;
-use gpui::{IntoElement, ParentElement, Styled, div, px};
+use gpui::{Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled, div, px};
 
 use crate::theme::Theme;
 use crate::ui::main_window::TrimdeckWindow;
 use crate::ui::sidebar::render_workspace_badge;
 
-/// Renders the slim bottom context strip.
-pub fn render_status_bar(app: &TrimdeckWindow) -> impl IntoElement {
+/// Renders the slim bottom context strip with clickable Git branch copy and graph controls.
+pub fn render_status_bar(
+    app: &TrimdeckWindow,
+    cx: &mut Context<TrimdeckWindow>,
+) -> impl IntoElement {
     let active_ws = app.current_workspace();
     let ws_name = active_ws
         .map(|ws| ws.name.clone())
@@ -39,6 +42,7 @@ pub fn render_status_bar(app: &TrimdeckWindow) -> impl IntoElement {
         .active_workspace
         .and_then(|id| app.workspace_git.get(&id))
         .cloned();
+    let copied = app.is_git_copy_feedback_active();
 
     let unread_count = app
         .tab_meta
@@ -83,16 +87,59 @@ pub fn render_status_bar(app: &TrimdeckWindow) -> impl IntoElement {
                 .child("·")
                 .child(div().truncate().child(cwd_text))
                 .when_some(git_status, |el, git| {
-                    let color = if git.dirty {
+                    let color = if copied {
+                        Theme::accent()
+                    } else if git.dirty {
                         Theme::alert()
                     } else {
                         Theme::text_secondary()
                     };
+                    let label = if copied {
+                        "Copied!".to_string()
+                    } else {
+                        format!("git: {}", git.display_label())
+                    };
                     el.child("·").child(
                         div()
-                            .text_color(color)
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
                             .flex_shrink_0()
-                            .child(format!("git: {}", git.display_label())),
+                            .child(
+                                div()
+                                    .id("status-bar-git-copy")
+                                    .px(px(3.0))
+                                    .rounded(px(3.0))
+                                    .cursor_pointer()
+                                    .text_color(color)
+                                    .hover(|s| s.bg(Theme::surface_hover()))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.copy_active_git_branch(cx);
+                                        }),
+                                    )
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .id("status-bar-git-graph")
+                                    .px(px(4.0))
+                                    .rounded(px(3.0))
+                                    .cursor_pointer()
+                                    .text_color(Theme::text_muted())
+                                    .hover(|s| {
+                                        s.bg(Theme::surface_hover())
+                                            .text_color(Theme::text_primary())
+                                    })
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.toggle_git_modal(cx);
+                                        }),
+                                    )
+                                    .child("⑂"),
+                            ),
                     )
                 })
                 .when(!dims_text.is_empty(), |el| {
