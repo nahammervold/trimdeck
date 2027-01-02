@@ -59,6 +59,8 @@ pub struct GitModalState {
     pub diffs: Vec<FileDiff>,
     pub diff_loading: bool,
     pub diff_error: Option<String>,
+    pub graph_collapsed: bool,
+    pub files_collapsed: bool,
 }
 
 impl Default for GitModalState {
@@ -86,6 +88,8 @@ impl GitModalState {
             diffs: Vec::new(),
             diff_loading: false,
             diff_error: None,
+            graph_collapsed: false,
+            files_collapsed: false,
         }
     }
 
@@ -123,6 +127,18 @@ impl GitModalState {
     /// Closes the base-branch selector dropdown if it is open.
     pub fn close_base_menu(&mut self) {
         self.base_menu_open = false;
+    }
+
+    /// Toggles visibility of the left-hand commit graph column.
+    pub fn toggle_graph_collapsed(&mut self) {
+        self.base_menu_open = false;
+        self.graph_collapsed = !self.graph_collapsed;
+    }
+
+    /// Toggles visibility of the changed-files sidebar column.
+    pub fn toggle_files_collapsed(&mut self) {
+        self.base_menu_open = false;
+        self.files_collapsed = !self.files_collapsed;
     }
 
     /// Returns deduplicated local and `origin/*` base-branch candidates.
@@ -459,7 +475,9 @@ pub fn render_git_modal(
                         .flex_1()
                         .min_h_0()
                         .w_full()
-                        .child(render_graph_pane(state, graph_rail_width, cx))
+                        .when(!state.graph_collapsed, |el| {
+                            el.child(render_graph_pane(state, graph_rail_width, cx))
+                        })
                         .child(render_diff_pane(state, &resolved_mono_font(&app.preferences), cx)),
                 )
                 .when(state.base_menu_open && !base_candidates.is_empty(), |el| {
@@ -608,6 +626,25 @@ fn render_header(
                 .items_center()
                 .gap(px(6.0))
                 .flex_shrink_0()
+                .child(mode_tab_button(
+                    "git-toggle-graph",
+                    "Commits",
+                    !state.graph_collapsed,
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_git_graph_collapsed(cx);
+                    }),
+                ))
+                .child(mode_tab_button(
+                    "git-toggle-files",
+                    "Files",
+                    !state.files_collapsed,
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_git_files_collapsed(cx);
+                    }),
+                ))
+                .child(div().w(px(1.0)).h(px(14.0)).bg(Theme::border()))
                 .child(mode_tab_button(
                     "git-mode-branch",
                     "Branch vs Base",
@@ -761,6 +798,20 @@ fn mode_tab_button(
         .child(label)
 }
 
+fn collapse_button(
+    id: &'static str,
+    on_click: impl Fn(&gpui::MouseDownEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .px(px(4.0))
+        .rounded(px(3.0))
+        .cursor_pointer()
+        .hover(|s| s.bg(Theme::surface_hover()).text_color(Theme::text_primary()))
+        .on_mouse_down(MouseButton::Left, on_click)
+        .child("«")
+}
+
 fn render_graph_pane(
     state: &GitModalState,
     rail_width: f32,
@@ -777,6 +828,9 @@ fn render_graph_pane(
         .bg(Theme::sidebar_bg())
         .child(
             div()
+                .flex()
+                .items_center()
+                .justify_between()
                 .px(px(12.0))
                 .py(px(6.0))
                 .border_b_1()
@@ -784,7 +838,14 @@ fn render_graph_pane(
                 .text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(Theme::text_muted())
-                .child("Commits"),
+                .child("Commits")
+                .child(collapse_button(
+                    "git-collapse-graph",
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_git_graph_collapsed(cx);
+                    }),
+                )),
         )
         .child(
             div()
@@ -975,53 +1036,70 @@ fn render_diff_pane(
         .min_h_0()
         .h_full()
         .bg(Theme::terminal_bg())
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .w(px(230.0))
-                .flex_shrink_0()
-                .h_full()
-                .border_r_1()
-                .border_color(Theme::border())
-                .bg(Theme::chrome_bg())
-                .child(
-                    div()
-                        .px(px(10.0))
-                        .py(px(6.0))
-                        .border_b_1()
-                        .border_color(Theme::border())
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(Theme::text_muted())
-                        .child(if state.diffs.is_empty() {
-                            mode_label.to_string()
-                        } else {
-                            format!("Changed Files ({})", state.diffs.len())
-                        }),
-                )
-                .child(
-                    div()
-                        .id("git-file-list")
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .when(state.diffs.is_empty() && !state.diff_loading, |el| {
-                            el.child(
-                                div()
-                                    .p(px(10.0))
-                                    .text_xs()
-                                    .text_color(Theme::text_muted())
-                                    .child("No changed files."),
-                            )
-                        })
-                        .children(state.diffs.iter().enumerate().map(|(idx, file)| {
-                            render_changed_file_row(idx, file, idx == state.selected_file_idx, cx)
-                        })),
-                ),
-        )
+        .when(!state.files_collapsed, |el| {
+            el.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(px(230.0))
+                    .flex_shrink_0()
+                    .h_full()
+                    .border_r_1()
+                    .border_color(Theme::border())
+                    .bg(Theme::chrome_bg())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px(px(10.0))
+                            .py(px(6.0))
+                            .border_b_1()
+                            .border_color(Theme::border())
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(Theme::text_muted())
+                            .child(if state.diffs.is_empty() {
+                                mode_label.to_string()
+                            } else {
+                                format!("Changed Files ({})", state.diffs.len())
+                            })
+                            .child(collapse_button(
+                                "git-collapse-files",
+                                cx.listener(|this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.toggle_git_files_collapsed(cx);
+                                }),
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("git-file-list")
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .when(state.diffs.is_empty() && !state.diff_loading, |el| {
+                                el.child(
+                                    div()
+                                        .p(px(10.0))
+                                        .text_xs()
+                                        .text_color(Theme::text_muted())
+                                        .child("No changed files."),
+                                )
+                            })
+                            .children(state.diffs.iter().enumerate().map(|(idx, file)| {
+                                render_changed_file_row(
+                                    idx,
+                                    file,
+                                    idx == state.selected_file_idx,
+                                    cx,
+                                )
+                            })),
+                    ),
+            )
+        })
         .child(
             div()
                 .flex()
@@ -1695,5 +1773,32 @@ mod tests {
         assert_eq!(file_status_badge("deleted").0, "D");
         assert_eq!(file_status_badge("renamed").0, "R");
         assert_eq!(file_status_badge("untracked").0, "?");
+    }
+
+    #[test]
+    fn column_collapse_toggles_persist_across_refresh_and_base_change() {
+        let mut state = GitModalState::new();
+        assert!(!state.graph_collapsed);
+        assert!(!state.files_collapsed);
+
+        let _ = state.open_for(Some(PathBuf::from("/repo")));
+        state.toggle_base_menu();
+        assert!(state.base_menu_open);
+        state.toggle_graph_collapsed();
+        assert!(!state.base_menu_open);
+        state.toggle_base_menu();
+        state.toggle_files_collapsed();
+        assert!(!state.base_menu_open);
+        assert!(state.graph_collapsed);
+        assert!(state.files_collapsed);
+
+        let _ = state.begin_refresh();
+        let _ = state.set_preferred_base("main".to_string());
+        assert!(state.graph_collapsed);
+        assert!(state.files_collapsed);
+
+        state.toggle_graph_collapsed();
+        assert!(!state.graph_collapsed);
+        assert!(state.files_collapsed);
     }
 }
